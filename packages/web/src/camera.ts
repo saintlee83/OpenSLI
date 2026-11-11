@@ -1,0 +1,210 @@
+import type { FrameSource, Landmark, SignFrame } from "@opensli/core";
+
+/** The MediaPipe Holistic build this package is written against; its assets must be the same build. */
+export const HOLISTIC_VERSION = "0.5.1675471629";
+
+export interface HolisticCameraOptions {
+  /**
+   * Where the Holistic model files (.wasm, .tflite, .binarypb, .data) are served from. The
+   * default loads them from the jsDelivr CDN; to keep every request on your own origin, copy
+   * `node_modules/@mediapipe/holistic/` there and return its URL (docs/WEB.md).
+   */
+  locateFile?: (file: string) => string;
+  /** 0 fast, 1 balanced (default; what the recognition models were trained on), 2 accurate */
+  modelComplexity?: 0 | 1 | 2;
+  /** requested camera size; the camera may deliver another, see `width` / `height` after start */
+  video?: { width?: number; height?: number; deviceId?: string; facingMode?: "user" | "environment" };
+  /** use this element for the preview instead of creating one */
+  videoElement?: HTMLVideoElement;
+}
+
+interface MPLandmark {
+  x: number;
+  y: number;
+  z: number;
+  visibility?: number;
+}
+interface MPResults {
+  poseLandmarks?: MPLandmark[];
+  faceLandmarks?: MPLandmark[];
+  leftHandLandmarks?: MPLandmark[];
+  rightHandLandmarks?: MPLandmark[];
+}
+interface MPHolistic {
+  setOptions(options: Record<string, unknown>): void;
+  onResults(cb: (results: MPResults) => void): void;
+  initialize(): Promise<void>;
+  send(input: { image: HTMLVideoElement }): Promise<void>;
+  close(): Promise<void>;
+}
+type HolisticCtor = new (config: { locateFile: (file: string) => string }) => MPHolistic;
+
+const points = (ls: MPLandmark[] | undefined, visibility: boolean): Landmark[] | undefined =>
+  ls && ls.length > 0 ? ls.map((l) => (visibility ? [l.x, l.y, l.z, l.visibility ?? 1] : [l.x, l.y, l.z])) : undefined;
+
+/** MediaPipe results → an OpenSLI frame. Holistic's left / right are already the signer's own. */
+export function resultsToFrame(results: MPResults, t: number): SignFrame {
+  const frame: SignFrame = { t };
+  const pose = points(results.poseLandmarks, true);
+  const leftHand = points(results.leftHandLandmarks, false);
+  const rightHand = points(results.rightHandLandmarks, false);
+  const face = points(results.faceLandmarks, false);
+  if (pose) frame.pose = pose;
+  if (leftHand) frame.leftHand = leftHand;
+  if (rightHand) frame.rightHand = rightHand;
+  if (face) frame.face = face;
+  return frame;
+}
+
+async function loadHolistic(): Promise<HolisticCtor> {
+  // the package is a UMD bundle: depending on the bundler the class is a named export, hangs off
+  // `default`, or was attached to the global object
+  const mod = (await import("@mediapipe/holistic")) as unknown as Record<string, unknown>;
+  const ctor =
+    mod.Holistic ?? (mod.default as Record<string, unknown> | undefined)?.Holistic ?? (globalThis as Record<string, unknown>).Holistic;
+  if (typeof ctor !== "function") throw new Error("@mediapipe/holistic did not provide a Holistic class");
+  return ctor as HolisticCtor;
+}
+
+/**
+ * The device camera as a source of landmark frames. Video stays in the page: each camera frame
+ * is run through MediaPipe Holistic here and only the landmarks are handed on.
+ */
+export class HolisticCamera implements FrameSource {
+  width = 1280;
+  height = 720;
+  /** the live preview; attach it to the page to show the signer themselves */
+  readonly video: HTMLVideoElement;
+  private listeners = new Set<(frame: SignFrame) => void>();
+  private holistic: MPHolistic | null = null;
+  private stream: MediaStream | null = null;
+  private running = false;
+  private busy = false;
+  private pendingTime = 0;
+  private cancelLoop: (() => void) | null = null;
+  private starting: Promise<void> | null = null;
+
+  constructor(private readonly options: HolisticCameraOptions = {}) {
+    this.video = options.videoElement ?? document.createElement("video");
+    this.video.playsInline = true;
+    this.video.muted = true;
+  }
+
+  get active(): boolean {
+    return this.running;
+  }
+
+  subscribe(listener: (frame: SignFrame) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  start(): Promise<void> {
+    if (this.running) return Promise.resolve();
+    this.starting ??= this.open().finally(() => (this.starting = null));
+    return this.starting;
+  }
+
+  private async open(): Promise<void> {
+    const v = this.options.video ?? {};
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error("This page cannot use the camera (it needs HTTPS or localhost).");
+    }
+    const [stream, holistic] = await Promise.all([
+      navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          width: { ideal: v.width ?? 1280 },
+          height: { ideal: v.height ?? 720 },
+          frameRate: { ideal: 30 },
+          ...(v.deviceId ? { deviceId: { exact: v.deviceId } } : { facingMode: v.facingMode ?? "user" }),
+        },
+      }),
+      this.holistic ? Promise.resolve(this.holistic) : this.createHolistic(),
+    ]).catch((e) => {
+      // if only one of the two failed, do not leave the camera on
+      this.stream?.getTracks().forEach((t) => t.stop());
+      throw e;
+    });
+    this.stream = stream;
+    this.holistic = holistic;
+    this.video.srcObject = stream;
+    await this.video.play();
+    this.width = this.video.videoWidth || this.width;
+    this.height = this.video.videoHeight || this.height;
+    this.running = true;
+    this.loop();
+  }
+
+  private async createHolistic(): Promise<MPHolistic> {
+    const Holistic = await loadHolistic();
+    const locateFile =
+      this.options.locateFile ?? ((file: string) => `https://cdn.jsdelivr.net/npm/@mediapipe/holistic@${HOLISTIC_VERSION}/${file}`);
+    const holistic = new Holistic({ locateFile });
+    holistic.setOptions({ modelComplexity: this.options.modelComplexity ?? 1, enableSegmentation: false });
+    holistic.onResults((results) => {
+      const frame = resultsToFrame(results, this.pendingTime);
+      for (const l of this.listeners) l(frame);
+    });
+    await holistic.initialize();
+    return holistic;
+  }
+
+  /** One Holistic pass per camera frame — not per display frame, which would read frames twice. */
+  private loop(): void {
+    const video = this.video as HTMLVideoElement & {
+      requestVideoFrameCallback?: (cb: (now: number, meta: { captureTime?: number; expectedDisplayTime?: number }) => void) => number;
+      cancelVideoFrameCallback?: (id: number) => void;
+    };
+    const process = (t: number) => {
+      if (!this.running || this.busy || !this.holistic) return;
+      this.busy = true;
+      this.pendingTime = t;
+      this.holistic
+        .send({ image: this.video })
+        .catch(() => {})
+        .finally(() => (this.busy = false));
+    };
+    if (video.requestVideoFrameCallback) {
+      let id = 0;
+      const tick = (now: number, meta: { captureTime?: number; expectedDisplayTime?: number }) => {
+        if (!this.running) return;
+        process(meta.captureTime ?? meta.expectedDisplayTime ?? now);
+        id = video.requestVideoFrameCallback!(tick);
+      };
+      id = video.requestVideoFrameCallback(tick);
+      this.cancelLoop = () => video.cancelVideoFrameCallback?.(id);
+    } else {
+      let id = 0;
+      let last = -1;
+      const tick = (now: number) => {
+        if (!this.running) return;
+        if (this.video.currentTime !== last) {
+          last = this.video.currentTime;
+          process(now);
+        }
+        id = requestAnimationFrame(tick);
+      };
+      id = requestAnimationFrame(tick);
+      this.cancelLoop = () => cancelAnimationFrame(id);
+    }
+  }
+
+  /** Turn the camera off. The loaded model is kept, so starting again is quick. */
+  stop(): void {
+    this.running = false;
+    this.cancelLoop?.();
+    this.cancelLoop = null;
+    this.stream?.getTracks().forEach((t) => t.stop());
+    this.stream = null;
+    this.video.srcObject = null;
+  }
+
+  /** Turn the camera off and free the model. */
+  async dispose(): Promise<void> {
+    this.stop();
+    this.listeners.clear();
+    await this.holistic?.close().catch(() => {});
+    this.holistic = null;
+  }
+}
