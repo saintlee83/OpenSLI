@@ -43,4 +43,6 @@ model = "claude-opus-5-5"
 effort = "low"
 
 [server]
-cors_origins = ["http://localhost:5180"]
+# Pages on this machine (localhost, any port) and browser extensions may always call the server.
+# List other sites that may; ["*"] lets any website use it through its visitors' browsers.
+cors_origins = ["https://example.org"]

@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -17,6 +18,8 @@ from .interpret import InterpretationUnavailable, Interpreter
 log = logging.getLogger("opensli")
 
 MODES = ("word", "continuous")
+# pages served from this machine, and browser extensions (the OpenSLI panel)
+LOCAL_ORIGINS = r"^(https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?|chrome-extension://[a-p]{32}|moz-extension://[0-9a-f-]+)$"
 
 
 def text_of(tokens: list[dict]) -> str:
@@ -48,10 +51,23 @@ def create_app(
             log.warning("interpretation is off: %s", e)
 
     app = FastAPI(title="OpenSLI server", version=PROTOCOL)
-    app.add_middleware(CORSMiddleware, allow_origins=config.cors_origins, allow_methods=["*"], allow_headers=["*"])
+    app.add_middleware(
+        CORSMiddleware, allow_origins=config.cors_origins, allow_origin_regex=LOCAL_ORIGINS, allow_methods=["*"], allow_headers=["*"],
+    )
     max_body = int(config.max_body_mb * 1024 * 1024)
 
+    def allowed(origin: str) -> bool:
+        return "*" in config.cors_origins or origin in config.cors_origins or re.match(LOCAL_ORIGINS, origin) is not None
+
     async def body(request: Request) -> dict:
+        # CORS only hides the answer from a page; these stop another site's page from using the
+        # engines (and the paid language model) through the user's browser at all
+        origin = request.headers.get("origin")
+        if origin and not allowed(origin):
+            raise HTTPException(403, f"origin {origin} is not allowed (server.cors_origins)")
+        if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+            # a JSON content type makes the browser ask first (preflight), which the check above answers
+            raise HTTPException(415, "send the body as application/json")
         length = request.headers.get("content-length")
         if length and length.isdigit() and int(length) > max_body:
             raise HTTPException(413, f"request body over {config.max_body_mb:g} MB")

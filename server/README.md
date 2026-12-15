@@ -120,3 +120,6 @@ uv run --extra dev pytest        # uses fake engines; no models needed
 - One utterance is read at a time per model; requests queue.
 - Captures are landmarks, not video, and are not written to disk or logged.
 - There is no authentication. Bind to localhost or put it behind something that has it.
+- Browsers may call it only from pages on this machine, from browser extensions, and from the
+  sites in `[server] cors_origins`; other sites' pages get 403, and a body that is not
+  `application/json` gets 415, so a page cannot reach the engines without the browser asking first.

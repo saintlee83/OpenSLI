@@ -186,7 +186,23 @@ def test_synthesize_text_or_glosses():
 def test_body_cap_holds_without_content_length():
     app = create_app(Config(max_body_mb=0.001), {}, {"kvk": FakeSynthesizer()})
     chunks = (b'{"language": "kvk", "text": "' + b"x" * 512 + b'"}' for _ in range(4))  # chunked: no Content-Length
-    assert TestClient(app).post("/v1/synthesize", content=chunks).status_code == 413
+    assert TestClient(app).post("/v1/synthesize", content=chunks, headers={"content-type": "application/json"}).status_code == 413
+
+
+def test_other_sites_cannot_use_the_engines():
+    c, _ = client()
+    ok = {"language": "kvk", "text": "버스"}
+    # a page on this machine, or the extension, may; another site may not, even in a "simple" request
+    assert c.post("/v1/synthesize", json=ok, headers={"origin": "http://localhost:5180"}).status_code == 200
+    assert c.post("/v1/synthesize", json=ok, headers={"origin": "chrome-extension://" + "a" * 32}).status_code == 200
+    assert c.post("/v1/synthesize", json=ok, headers={"origin": "https://evil.example"}).status_code == 403
+    plain = {"content-type": "text/plain"}
+    assert c.post("/v1/synthesize", content='{"language": "kvk", "text": "버스"}', headers=plain).status_code == 415
+    # and the browser's preflight is refused for it
+    pre = {"origin": "https://evil.example", "access-control-request-method": "POST", "access-control-request-headers": "content-type"}
+    assert c.options("/v1/synthesize", headers=pre).status_code == 400
+    listed = TestClient(create_app(Config(cors_origins=["https://evil.example"]), {}, {"kvk": FakeSynthesizer()}))
+    assert listed.post("/v1/synthesize", json=ok, headers={"origin": "https://evil.example"}).status_code == 200
 
 
 def test_interpret_needs_a_language_model():

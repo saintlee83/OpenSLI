@@ -51,7 +51,8 @@ class Config:
     recognition: list[RecognitionConfig] = field(default_factory=list)
     synthesis: list[SynthesisConfig] = field(default_factory=list)
     llm: LLMConfig | None = None
-    cors_origins: list[str] = field(default_factory=lambda: ["*"])
+    # browser origins besides this machine's pages and browser extensions, which are always allowed
+    cors_origins: list[str] = field(default_factory=list)
     max_body_mb: float = 32.0
 
 
