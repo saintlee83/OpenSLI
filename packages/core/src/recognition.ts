@@ -71,6 +71,8 @@ export class SignRecognition {
   /** counts start() calls, so a reading that outlives an abort is not delivered into the next run */
   private generation = 0;
   private abortController: AbortController | null = null;
+  /** finished utterances are delivered in the order they were signed, not the order they are read */
+  private delivery: Promise<void> = Promise.resolve();
 
   constructor(options: SignRecognitionOptions) {
     this.options = {
@@ -102,19 +104,21 @@ export class SignRecognition {
   async start(): Promise<void> {
     if (this.running) return;
     this.running = true;
-    this.generation++;
+    const generation = ++this.generation;
     this.pending = 0;
+    this.delivery = Promise.resolve();
     this.abortController = new AbortController();
     const { source } = this.options;
     try {
       await source.start();
     } catch (e) {
+      if (this.generation !== generation) return; // a later start() owns the session now
       this.running = false;
       this.emit("error", toError(e));
       this.emit("end");
       return;
     }
-    if (!this.running) return; // stopped while the camera was starting
+    if (!this.running || this.generation !== generation) return; // stopped (or restarted) while the camera was starting
     this.endpointer.setAspect(source.width / source.height);
     this.endpointer.reset();
     this.preRoll = [];
@@ -198,15 +202,21 @@ export class SignRecognition {
     this.emit("signend");
     const generation = this.generation;
     const current = () => this.running && this.generation === generation;
-    session
-      .finish()
-      .then((transcript) => {
+    const reading = session.finish().then(
+      (transcript) => () => {
         if (!current()) return;
         if (transcript.tokens.length === 0) this.emit("nomatch");
         else this.deliver(transcript.tokens, true, transcript);
-      })
-      .catch((e) => {
+      },
+      (e: unknown) => () => {
         if (current() && !this.abortController?.signal.aborted) this.emit("error", toError(e));
+      },
+    );
+    this.delivery = this.delivery
+      .then(() => reading)
+      .then((report) => report())
+      .catch((e) => {
+        if (current()) this.emit("error", toError(e)); // a throwing listener must not stall later results
       })
       .finally(() => {
         if (this.generation !== generation) return;

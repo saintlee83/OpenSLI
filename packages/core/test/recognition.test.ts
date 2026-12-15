@@ -206,6 +206,30 @@ describe("SignRecognition", () => {
     expect(seen).toEqual([]);
     expect(rec.listening).toBe(true);
   });
+
+  it("delivers utterances in the order they were signed when a later one is read first", async () => {
+    const releases: (() => void)[] = [];
+    let n = 0;
+    const engine: RecognitionEngine = {
+      info: { id: "uneven", languages: ["ase"], kinds: ["sign"], latency: "utterance", needs: ["hands"] },
+      open: (o) => {
+        const gloss = `SIGN${++n}`;
+        const result = { language: o.language, tokens: [{ gloss, kind: "sign" as const, confidence: 1 }], text: gloss };
+        return { push: () => {}, finish: () => (n === 1 ? new Promise((r) => releases.push(() => r(result))) : Promise.resolve(result)), cancel: () => {} };
+      },
+    };
+    const source = new ScriptSource(script([["rest", 600], ["sign", 1200], ["rest", 2500], ["sign", 1000], ["rest", 2500]]));
+    const rec = new SignRecognition({ source, engine, lang: "ase", continuous: true });
+    const seen: string[] = [];
+    rec.on("result", (r) => seen.push(r.transcript.text));
+    await rec.start();
+    source.play();
+    await settle();
+    expect(seen).toEqual([]);
+    releases[0]!();
+    await settle();
+    expect(seen).toEqual(["SIGN1", "SIGN2"]);
+  });
 });
 
 describe("CompositeRecognizer", () => {

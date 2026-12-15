@@ -113,6 +113,8 @@ export class SliInputElement extends HTMLElement {
   private unsubscribeOverlay: (() => void) | null = null;
   private caret: ReturnType<typeof rememberCaret> | null = null;
   private reading: Reading | null = null;
+  /** counts choose() calls, so only the latest correction lands when rewrites overlap */
+  private corrections = 0;
   private state: InputState = "idle";
   private readonly root: ShadowRoot;
   private readonly els: {
@@ -309,6 +311,7 @@ export class SliInputElement extends HTMLElement {
     const reading = this.reading;
     const token = reading?.tokens[tokenIndex];
     if (!reading || !token || token.gloss === gloss) return;
+    const revision = ++this.corrections;
     const picked = token.alternatives?.find((a) => a.gloss === gloss);
     const others = [{ gloss: token.gloss, confidence: token.confidence }, ...(token.alternatives ?? []).filter((a) => a.gloss !== gloss)];
     reading.tokens[tokenIndex] = {
@@ -330,7 +333,7 @@ export class SliInputElement extends HTMLElement {
         transcript.interpreted = false;
         transcript.interpretError = e instanceof Error ? e.message : String(e);
       }
-      if (this.reading !== reading) return; // a newer reading arrived meanwhile
+      if (this.reading !== reading || this.corrections !== revision) return; // superseded meanwhile
       transcript.text = text;
     }
     reading.transcript = transcript;

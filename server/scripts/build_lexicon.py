@@ -398,8 +398,12 @@ def canonical(data: np.ndarray) -> np.ndarray:
 def build_rest(measured: list[dict], palm: float) -> tuple[np.ndarray, np.ndarray]:
     """The pose every sentence starts from and returns to, in shoulder widths: the median of the
     signers standing at rest before their sign, made symmetric, with generated relaxed hands."""
-    bodies = np.stack([m["rest_body"] for m in measured if "rest_body" in m]).astype(np.float32)
-    faces = np.stack([m["rest_face"] for m in measured if "rest_face" in m]).astype(np.float32)
+    def samples(key: str) -> np.ndarray:
+        # prefer good clips, but only among those that have this sample
+        have = [m for m in measured if key in m]
+        return np.stack([m[key] for m in [m for m in have if passes(m, GOOD)] or have]).astype(np.float32)
+
+    bodies, faces = samples("rest_body"), samples("rest_face")
     data = np.zeros((N_POINTS, 3), np.float32)
     conf = np.zeros(N_POINTS, np.float32)
     data[:33] = np.median(bodies, axis=0)
@@ -541,7 +545,7 @@ def main() -> None:
             rows[i].update(m)
     failed = collections.Counter(r["error"] for r in rows if "error" in r)
     measured = [r for r in rows if "error" not in r]
-    if not any("rest_body" in r for r in measured):
+    if not all(any(k in r for r in measured) for k in ("rest_body", "rest_face")):
         sys.exit("no clip shows its signer at rest before the sign, so there is no rest pose to build")
     # a palm is its full length only when the hand is flat to the camera: take the long end of what was seen
     palm = float(np.percentile([r["palm"] for r in measured if r["palm"] and passes(r, GOOD)] or [0.3], 75))
@@ -562,7 +566,7 @@ def main() -> None:
         rs.sort(key=lambda r: (not r["good"], place.get(r["signer"], len(place)) if r["good"] else 0, -r["score"]))
 
     # 3. the rest pose, then choose (reading back when there is a server) and write
-    rest_data, rest_conf = build_rest([r for r in measured if passes(r, GOOD)] or measured, palm)
+    rest_data, rest_conf = build_rest(measured, palm)
     rest_frame = (canonical(rest_data), rest_conf)
     out = Path(args.out)
     work = out.with_name(out.name + ".building")

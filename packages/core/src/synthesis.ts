@@ -128,7 +128,7 @@ export class SignSynthesis {
       if (this.current !== cur) return; // cancelled while synthesizing
       this.current = null;
       utterance.onerror?.(e instanceof Error ? e : new Error(String(e)));
-      void this.next();
+      if (!this.current) void this.next(); // the callback may have started the next one already
       return;
     }
     if (this.current !== cur) return;
@@ -143,7 +143,7 @@ export class SignSynthesis {
       if (this.current !== cur) return;
       this.current = null;
       utterance.onend?.();
-      void this.next();
+      if (!this.current) void this.next(); // the callback may have started the next one already
     };
     utterance.onstart?.();
     if (clip.frames.length === 0) return finish();
@@ -159,8 +159,8 @@ export class SignSynthesis {
         return;
       }
       if (this.pauseBegan !== null) {
-        // the clip's clock does not run while paused
-        this.resumeShift += now - this.pauseBegan;
+        // the clip's clock does not run while paused; a pause before the first frame cost nothing
+        if (t0 !== null) this.resumeShift += now - this.pauseBegan;
         this.pauseBegan = null;
       }
       t0 ??= now;
