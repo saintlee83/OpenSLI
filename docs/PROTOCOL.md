@@ -84,9 +84,11 @@ between tokens are transitions.
 
 ## Server API
 
-All bodies are JSON. Errors are `{ "detail": "…" }` with the status saying whose fault it is:
-400 malformed request, 404 no engine for that language, 413 too large, 422 well-formed but
-unusable (the detail says which frame and part), 503 a dependency is unavailable.
+All bodies are JSON, sent as `application/json`. Errors are `{ "detail": "…" }` with the status
+saying whose fault it is: 400 malformed request, 403 a browser page from an origin the server
+does not allow, 404 no engine for that language, 413 too large, 415 not sent as JSON, 422
+well-formed but unusable (the detail says which frame and part), 503 a dependency is unavailable
+or the engine already has as many requests as it will queue (`Retry-After` says when to try again).
 
 ### `GET /v1/info`
 

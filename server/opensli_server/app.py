@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import asyncio
+import collections
+import contextlib
 import json
 import logging
 import re
@@ -18,6 +20,8 @@ from .interpret import InterpretationUnavailable, Interpreter
 log = logging.getLogger("opensli")
 
 MODES = ("word", "continuous")
+# per engine: one being read, the rest waiting; each holds its expanded capture or clip in memory
+MAX_ADMITTED = 4
 # pages served from this machine, and browser extensions (the OpenSLI panel)
 LOCAL_ORIGINS = r"^(https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?|chrome-extension://[a-p]{32}|moz-extension://[0-9a-f-]+)$"
 
@@ -55,6 +59,19 @@ def create_app(
         CORSMiddleware, allow_origins=config.cors_origins, allow_origin_regex=LOCAL_ORIGINS, allow_methods=["*"], allow_headers=["*"],
     )
     max_body = int(config.max_body_mb * 1024 * 1024)
+
+    admitted: collections.Counter = collections.Counter()
+
+    @contextlib.contextmanager
+    def admit(engine: str):
+        """Refuse work an engine could only queue: waiting requests still hold their arrays."""
+        if admitted[engine] >= MAX_ADMITTED:
+            raise HTTPException(503, "this engine is busy; try again shortly", headers={"Retry-After": "1"})
+        admitted[engine] += 1
+        try:
+            yield
+        finally:
+            admitted[engine] -= 1
 
     def allowed(origin: str) -> bool:
         return "*" in config.cors_origins or origin in config.cors_origins or re.match(LOCAL_ORIGINS, origin) is not None
@@ -132,15 +149,17 @@ def create_app(
         capture = data.get("capture")
         if not isinstance(capture, dict):
             raise HTTPException(400, "capture: expected an object")
-        try:
-            clip = capture_to_landmarks(capture)
-        except CaptureError as e:
-            raise HTTPException(422, str(e)) from e
-        try:
-            # models are synchronous and heavy: keep the event loop free
-            tokens = await asyncio.to_thread(recognizers[language].recognize, clip, mode, top_k)
-        except ValueError as e:
-            raise HTTPException(422, f"could not read this capture: {e}") from e
+        with admit(f"recognition:{language}"):
+            try:
+                clip = capture_to_landmarks(capture)
+            except CaptureError as e:
+                raise HTTPException(422, str(e)) from e
+            try:
+                # models are synchronous and heavy: keep the event loop free
+                tokens = await asyncio.to_thread(recognizers[language].recognize, clip, mode, top_k)
+            except ValueError as e:
+                raise HTTPException(422, f"could not read this capture: {e}") from e
+            del clip  # not needed while the sentence is written
         result = {"language": language, "tokens": tokens, "text": text_of(tokens)}
         if data.get("interpret") and tokens:
             context = data.get("context") if isinstance(data.get("context"), str) else None
@@ -169,10 +188,11 @@ def create_app(
         if glosses is not None and sum(map(len, glosses)) > 500:
             # an unknown gloss is spelled letter by letter, so its length is what costs
             raise HTTPException(413, "glosses: at most 500 characters in all")
-        try:
-            clip = await asyncio.to_thread(synthesizers[language].synthesize, text, glosses)
-        except ValueError as e:
-            raise HTTPException(422, str(e)) from e
+        with admit(f"synthesis:{language}"):
+            try:
+                clip = await asyncio.to_thread(synthesizers[language].synthesize, text, glosses)
+            except ValueError as e:
+                raise HTTPException(422, str(e)) from e
         return {"language": language, **clip}
 
     @app.post("/v1/interpret")

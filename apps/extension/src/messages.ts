@@ -28,6 +28,8 @@ export interface Target {
   tabId: number;
   title: string;
   label: string;
+  /** the site of the embedded frame the field is in, as the browser reports it; absent for the page itself */
+  frame?: string;
 }
 
 /** service worker → panel: sign this text (from the context menu) */

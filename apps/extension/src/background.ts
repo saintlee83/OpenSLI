@@ -8,6 +8,7 @@ interface Field {
   tabId: number;
   frameId: number;
   label: string;
+  frame?: string;
 }
 
 const SESSION_KEY = "field";
@@ -34,6 +35,14 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   chrome.runtime.sendMessage(message).catch(() => {});
 });
 
+function hostOf(url: string | undefined): string {
+  try {
+    return new URL(url ?? "").host || (url ?? "an embedded frame");
+  } catch {
+    return "an embedded frame";
+  }
+}
+
 /** `panelIsTab`: the panel was opened as a tab of its own, so the "active tab" is the panel, not the page. */
 async function currentTarget(panelIsTab: boolean): Promise<Target | null> {
   const field = await getField();
@@ -44,12 +53,17 @@ async function currentTarget(panelIsTab: boolean): Promise<Target | null> {
     if (active && active.id !== field.tabId) return null;
   }
   const tab = await chrome.tabs.get(field.tabId).catch(() => null);
-  return tab ? { tabId: field.tabId, title: tab.title ?? "", label: field.label } : null;
+  return tab ? { tabId: field.tabId, title: tab.title ?? "", label: field.label, frame: field.frame } : null;
 }
 
 chrome.runtime.onMessage.addListener((message: FieldFocused | PanelRequest, sender, respond) => {
   if (message.type === "opensli:field") {
-    if (sender.tab?.id !== undefined) void setField({ tabId: sender.tab.id, frameId: sender.frameId ?? 0, label: message.label });
+    if (sender.tab?.id !== undefined) {
+      const frameId = sender.frameId ?? 0;
+      // the frame's site comes from the browser, not from the page, so a frame cannot pose as the page
+      const frame = frameId === 0 ? undefined : hostOf(sender.origin ?? sender.url);
+      void setField({ tabId: sender.tab.id, frameId, label: message.label, frame });
+    }
     return;
   }
   const panelIsTab = sender.tab !== undefined;

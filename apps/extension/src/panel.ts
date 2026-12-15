@@ -115,7 +115,8 @@ async function main(): Promise<void> {
   async function showTarget(): Promise<void> {
     const target = await ask<Target | null>({ type: "opensli:target" }).catch(() => null);
     targetLine.classList.toggle("ready", !!target);
-    targetLine.textContent = target ? `Typing into “${target.label}”${target.title ? ` — ${target.title}` : ""}` : "Click a text field on the page, then sign.";
+    const where = target?.frame ? ` in a frame from ${target.frame}` : "";
+    targetLine.textContent = target ? `Typing into “${target.label}”${where}${target.title ? ` — ${target.title}` : ""}` : "Click a text field on the page, then sign.";
   }
   chrome.storage.session.onChanged.addListener(() => void showTarget());
   chrome.tabs.onActivated.addListener(() => void showTarget());

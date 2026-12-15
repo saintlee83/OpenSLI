@@ -46,15 +46,32 @@ function remember(el: TextTarget): void {
 }
 
 /**
- * An embedded frame (an ad, a widget) may take the typing target only when the user just clicked
- * or typed in it: otherwise its script could focus a hidden field and receive what is signed.
+ * An embedded frame (an ad, a widget) may take the typing target only for the field the user
+ * themselves clicked, or tabbed onto while it is visible. Any click in the frame is not enough:
+ * its script could focus a hidden field from the click and receive what is signed.
  */
 const topFrame = window === window.top;
-const userChose = () => topFrame || navigator.userActivation.isActive;
+const RECENT_MS = 1000;
+let pressed: { path: EventTarget[]; at: number } | null = null;
+let tabbed = -Infinity;
+// capture phase, and only events the browser made: the page cannot fake isTrusted
+window.addEventListener("pointerdown", (e) => void (e.isTrusted && (pressed = { path: e.composedPath(), at: e.timeStamp })), true);
+window.addEventListener("keydown", (e) => void (e.isTrusted && e.key === "Tab" && (tabbed = e.timeStamp)), true);
+
+function inView(el: Element): boolean {
+  const r = el.getBoundingClientRect();
+  return el.checkVisibility() && r.width >= 8 && r.height >= 8 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
+}
+
+function userChose(el: TextTarget, e: Event): boolean {
+  if (topFrame) return true;
+  if (pressed && e.timeStamp - pressed.at < RECENT_MS && pressed.path.includes(el)) return true;
+  return e.timeStamp - tabbed < RECENT_MS && inView(el);
+}
 
 document.addEventListener("focusin", (e) => {
   const el = editableOf(e);
-  if (el && userChose()) remember(el);
+  if (el && userChose(el, e)) remember(el);
 });
 // a field that already had focus when the script arrived
 if (topFrame && document.activeElement && isTextTarget(document.activeElement)) remember(document.activeElement);
