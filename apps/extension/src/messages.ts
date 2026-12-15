@@ -5,6 +5,13 @@ export interface FieldFocused {
   type: "opensli:field";
   /** what to call the field in the panel: its label, placeholder or kind */
   label: string;
+  /** an embedded frame's field that keyboard focus may have reached: taken only if a Tab was just pressed in this tab */
+  keyboard?: boolean;
+}
+
+/** content script → service worker: the user pressed Tab in this tab (focus may move into another frame) */
+export interface TabPressed {
+  type: "opensli:tab";
 }
 
 /** panel → service worker → the content script that owns the field */
@@ -28,6 +35,8 @@ export interface Target {
   tabId: number;
   title: string;
   label: string;
+  /** the site of the embedded frame the field is in, as the browser reports it; absent for the page itself */
+  frame?: string;
 }
 
 /** service worker → panel: sign this text (from the context menu) */

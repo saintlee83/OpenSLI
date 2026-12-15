@@ -220,3 +220,33 @@ def test_tokens_are_rendered_for_the_model_with_confidence_and_alternatives():
         {"gloss": "ANNA", "kind": "fingerspell", "confidence": 1},
     ])
     assert text == "1. store — confidence 0.90; alternatives: shop 0.05\n2. ANNA (fingerspelled) — confidence 1.00"
+
+
+def test_a_busy_engine_refuses_more_than_it_will_queue():
+    import asyncio
+    import threading
+
+    import httpx
+
+    release = threading.Event()
+
+    class Slow(FakeRecognizer):
+        def recognize(self, clip, mode, top_k):
+            release.wait(5)
+            return super().recognize(clip, mode, top_k)
+
+    app = create_app(Config(), {"ase": Slow()}, {})
+    req = {"language": "ase", "capture": capture([frame(0), frame(40)])}
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+            calls = [asyncio.create_task(c.post("/v1/recognize", json=req)) for _ in range(5)]
+            await asyncio.sleep(0.3)  # four are admitted and waiting on the model; the fifth is refused
+            done = [t for t in calls if t.done()]
+            release.set()
+            codes = [(await t).status_code for t in calls]
+            # once they finish, the engine takes work again
+            return [(await t).status_code for t in done], sorted(codes), (await c.post("/v1/recognize", json=req)).status_code
+
+    refused, codes, after = asyncio.run(run())
+    assert refused == [503] and codes == [200, 200, 200, 200, 503] and after == 200

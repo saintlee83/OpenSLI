@@ -1,4 +1,4 @@
-import type { FieldFocused, FieldResult, PanelRequest, SignThis, Target } from "./messages.js";
+import type { FieldFocused, FieldResult, PanelRequest, SignThis, TabPressed, Target } from "./messages.js";
 
 /**
  * The service worker: keeps track of which field in which frame the user was last in, passes
@@ -8,6 +8,7 @@ interface Field {
   tabId: number;
   frameId: number;
   label: string;
+  frame?: string;
 }
 
 const SESSION_KEY = "field";
@@ -34,6 +35,14 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   chrome.runtime.sendMessage(message).catch(() => {});
 });
 
+function hostOf(url: string | undefined): string {
+  try {
+    return new URL(url ?? "").host || (url ?? "an embedded frame");
+  } catch {
+    return "an embedded frame";
+  }
+}
+
 /** `panelIsTab`: the panel was opened as a tab of its own, so the "active tab" is the panel, not the page. */
 async function currentTarget(panelIsTab: boolean): Promise<Target | null> {
   const field = await getField();
@@ -44,13 +53,35 @@ async function currentTarget(panelIsTab: boolean): Promise<Target | null> {
     if (active && active.id !== field.tabId) return null;
   }
   const tab = await chrome.tabs.get(field.tabId).catch(() => null);
-  return tab ? { tabId: field.tabId, title: tab.title ?? "", label: field.label } : null;
+  return tab ? { tabId: field.tabId, title: tab.title ?? "", label: field.label, frame: field.frame } : null;
 }
 
-chrome.runtime.onMessage.addListener((message: FieldFocused | PanelRequest, sender, respond) => {
-  if (message.type === "opensli:field") {
-    if (sender.tab?.id !== undefined) void setField({ tabId: sender.tab.id, frameId: sender.frameId ?? 0, label: message.label });
+/** when Tab was last pressed in each tab; only needed for the second it takes focus to land */
+const tabPressed = new Map<number, number>();
+const TAB_MS = 1000;
+
+chrome.runtime.onMessage.addListener((message: FieldFocused | TabPressed | PanelRequest, sender, respond) => {
+  const tabId = sender.tab?.id;
+  if (message.type === "opensli:tab") {
+    if (tabId !== undefined) tabPressed.set(tabId, Date.now());
     return;
+  }
+  if (message.type === "opensli:field") {
+    if (tabId === undefined) return;
+    const frameId = sender.frameId ?? 0;
+    // the frame's site comes from the browser, not from the page, so a frame cannot pose as the page
+    const frame = frameId === 0 ? undefined : hostOf(sender.origin ?? sender.url);
+    void (async () => {
+      if (message.keyboard) {
+        const tabbed = () => Date.now() - (tabPressed.get(tabId) ?? -Infinity) < TAB_MS;
+        // the Tab and the focus come from different frames; give the Tab's message a moment to arrive
+        if (!tabbed()) await new Promise((r) => setTimeout(r, 200));
+        if (!tabbed()) return false;
+      }
+      await setField({ tabId, frameId, label: message.label, frame });
+      return true;
+    })().then(respond);
+    return true; // answered asynchronously
   }
   const panelIsTab = sender.tab !== undefined;
   if (message.type === "opensli:target") {

@@ -1,5 +1,5 @@
 import { insertText, isTextTarget, rememberCaret, type InsertedText, type TextTarget } from "@opensli/web/insert";
-import type { FieldCommand, FieldFocused, FieldResult } from "./messages.js";
+import type { FieldCommand, FieldFocused, FieldResult, TabPressed } from "./messages.js";
 
 /**
  * Runs in every page (and frame). It remembers which text field the user was last in and where
@@ -33,28 +33,92 @@ function labelOf(el: TextTarget): string {
   return text.trim().replace(/\s+/g, " ").slice(0, 60);
 }
 
-function remember(el: TextTarget): void {
-  if (el !== target) {
-    caret?.stop();
-    caret = el instanceof HTMLElement && el.isContentEditable ? rememberCaret(el) : null;
-    target = el;
-    last = null;
-  }
-  const message: FieldFocused = { type: "opensli:field", label: labelOf(el) };
+function take(el: TextTarget): void {
+  if (el === target) return;
+  caret?.stop();
+  caret = el instanceof HTMLElement && el.isContentEditable ? rememberCaret(el) : null;
+  target = el;
+  last = null;
+}
+
+/** `keyboard`: the field is taken only once the service worker confirms a Tab was just pressed */
+async function remember(el: TextTarget, keyboard = false): Promise<void> {
+  if (!keyboard) take(el);
+  const message: FieldFocused = { type: "opensli:field", label: labelOf(el), keyboard };
   // the extension may have been reloaded under this page; then there is no one to tell
-  chrome.runtime.sendMessage(message).catch(() => {});
+  const taken = await chrome.runtime.sendMessage(message).catch(() => false);
+  if (keyboard && taken === true && hasFocus(el)) take(el);
+}
+
+/** whether focus is still in `el`, looking through shadow roots (where activeElement is the host) */
+function hasFocus(el: Element): boolean {
+  let active = document.activeElement;
+  while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+  return active !== null && (active === el || el.contains(active));
 }
 
 /**
- * An embedded frame (an ad, a widget) may take the typing target only when the user just clicked
- * or typed in it: otherwise its script could focus a hidden field and receive what is signed.
+ * An embedded frame (an ad, a widget) may take the typing target only for the field the user
+ * themselves clicked, or reached by its label or by Tab while it is visible. Any click in the frame
+ * is not enough: its script could focus a hidden field from the click and receive what is signed.
  */
 const topFrame = window === window.top;
-const userChose = () => topFrame || navigator.userActivation.isActive;
+const RECENT_MS = 1000;
+let pressed: { path: EventTarget[]; at: number } | null = null;
+let tabbed = -Infinity;
+// capture phase, and only events the browser made: the page cannot fake isTrusted
+window.addEventListener("pointerdown", (e) => void (e.isTrusted && (pressed = { path: e.composedPath(), at: e.timeStamp })), true);
+window.addEventListener(
+  "keydown",
+  (e) => {
+    if (!e.isTrusted || e.key !== "Tab") return;
+    tabbed = e.timeStamp;
+    // Tab can carry focus into another frame, which cannot see this key: tell the service worker
+    const message: TabPressed = { type: "opensli:tab" };
+    chrome.runtime.sendMessage(message).catch(() => {});
+  },
+  true,
+);
+
+/**
+ * Whether the user can actually see `el`: at least half of it on the screen, through every frame
+ * it is in, and not covered or see-through. Geometry inside a frame cannot tell (the frame itself
+ * may be off-screen), so this asks the browser (IntersectionObserver v2, built against
+ * clickjacking); a browser without it answers no.
+ */
+function seen(el: Element): Promise<boolean> {
+  return new Promise((resolve) => {
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        io.disconnect();
+        const isVisible = (entry as IntersectionObserverEntry & { isVisible?: boolean }).isVisible;
+        resolve(isVisible === true && entry!.intersectionRatio >= 0.5);
+      },
+      { threshold: [0.5], trackVisibility: true, delay: 100 } as IntersectionObserverInit,
+    );
+    io.observe(el);
+  });
+}
+
+/** yes; only if a Tab was pressed in another frame of this tab (the service worker knows); or no */
+async function userChose(el: TextTarget, e: Event): Promise<"yes" | "if-tabbed" | "no"> {
+  if (topFrame) return "yes";
+  const clicked = pressed !== null && e.timeStamp - pressed.at < RECENT_MS;
+  if (clicked && pressed!.path.includes(el)) return "yes";
+  // read before waiting on the browser below
+  const byLabel = clicked && pressed!.path.some((n) => n instanceof HTMLLabelElement && n.control === el);
+  const tabbedHere = e.timeStamp - tabbed < RECENT_MS;
+  // the frame writes its own labels and could move focus at any time: only a field the user can see
+  if (!(await seen(el))) return "no";
+  return byLabel || tabbedHere ? "yes" : "if-tabbed";
+}
 
 document.addEventListener("focusin", (e) => {
   const el = editableOf(e);
-  if (el && userChose()) remember(el);
+  if (!el) return;
+  void userChose(el, e).then((chose) => {
+    if (chose !== "no" && hasFocus(el)) void remember(el, chose === "if-tabbed");
+  });
 });
 // a field that already had focus when the script arrived
 if (topFrame && document.activeElement && isTextTarget(document.activeElement)) remember(document.activeElement);
