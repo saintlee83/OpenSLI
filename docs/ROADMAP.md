@@ -27,8 +27,8 @@ measured, not that it is believed to work.
   we know — confirm before training) is the data to train a small sequence model on that could
   still run in the page; the engine interface is ready for it.
 - Fingerspelling limits today: one word per utterance; a doubled traced letter (the ZZ of JAZZ)
-  reads as one; I followed by J reads as J; doubled letters are read by the slide to the side,
-  not by a bounce.
+  is read back from the synthesizer but unchecked on real hands; I followed by J reads as J;
+  doubled letters are read by the slide to the side, not by a bounce.
 - **Speed.** MediaPipe Holistic gave 7 to 22 frames per second on the real webcam captures.
   Fingerspelling only needs the hands: a hands-only landmark model would run several times
   faster and the utterance detection already works from a hand alone.

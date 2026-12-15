@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 
 from fastapi import FastAPI, HTTPException, Request
@@ -54,11 +55,14 @@ def create_app(
         length = request.headers.get("content-length")
         if length and length.isdigit() and int(length) > max_body:
             raise HTTPException(413, f"request body over {config.max_body_mb:g} MB")
-        raw = await request.body()
-        if len(raw) > max_body:
-            raise HTTPException(413, f"request body over {config.max_body_mb:g} MB")
+        # count while reading: a chunked request has no Content-Length to check up front
+        raw = bytearray()
+        async for chunk in request.stream():
+            raw += chunk
+            if len(raw) > max_body:
+                raise HTTPException(413, f"request body over {config.max_body_mb:g} MB")
         try:
-            data = await request.json()
+            data = json.loads(raw)
         except ValueError as e:
             raise HTTPException(400, "the body is not JSON") from e
         if not isinstance(data, dict):

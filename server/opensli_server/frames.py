@@ -27,6 +27,7 @@ FACE_V2 = (
 )
 
 MAX_FRAMES = 3600  # two minutes at 30 fps
+MAX_SECONDS = 120.0  # bounds the resampled output too: sparse frames far apart would expand
 FPS_RANGE = (5.0, 60.0)
 
 
@@ -100,6 +101,8 @@ def capture_to_landmarks(capture: dict, fps: float = 30.0) -> Landmarks:
         return Landmarks(data, conf, fps, int(width), int(height))
     if np.any(np.diff(times) <= 0):
         raise CaptureError("frames[].t: capture times must increase")
+    if times[-1] > MAX_SECONDS:
+        raise CaptureError(f"frames[].t: {times[-1]:.0f} s of capture, at most {MAX_SECONDS:g} s")
     rate = (n - 1) / times[-1]
     if not FPS_RANGE[0] <= rate <= FPS_RANGE[1]:
         raise CaptureError(f"frames[].t: {rate:.1f} frames per second; expected {FPS_RANGE[0]:g}-{FPS_RANGE[1]:g}")

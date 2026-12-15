@@ -77,6 +77,8 @@ export class HolisticCamera implements FrameSource {
   readonly video: HTMLVideoElement;
   private listeners = new Set<(frame: SignFrame) => void>();
   private holistic: MPHolistic | null = null;
+  /** the model loading, kept apart from the camera so a denied camera does not orphan it */
+  private loading: Promise<MPHolistic> | null = null;
   private stream: MediaStream | null = null;
   private running = false;
   private busy = false;
@@ -123,9 +125,14 @@ export class HolisticCamera implements FrameSource {
     });
     let stream: MediaStream;
     try {
-      const [s, holistic] = await Promise.all([camera, this.holistic ? Promise.resolve(this.holistic) : this.createHolistic()]);
-      stream = s;
-      this.holistic = holistic;
+      this.loading ??= this.createHolistic().then(
+        (h) => (this.holistic = h),
+        (e: unknown) => {
+          this.loading = null; // let the next start() try again
+          throw e;
+        },
+      );
+      [stream] = await Promise.all([camera, this.loading]);
     } catch (e) {
       // the model failed to load but the camera may have opened: do not leave it on
       camera.then((s) => s.getTracks().forEach((t) => t.stop())).catch(() => {});
@@ -219,8 +226,11 @@ export class HolisticCamera implements FrameSource {
   async dispose(): Promise<void> {
     this.stop();
     this.listeners.clear();
-    await this.holistic?.close().catch(() => {});
+    // a model still loading is closed once it is there
+    const holistic = this.holistic ?? (await this.loading?.catch(() => null));
+    this.loading = null;
     this.holistic = null;
+    await holistic?.close().catch(() => {});
     this.video.remove();
   }
 }

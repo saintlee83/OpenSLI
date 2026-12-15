@@ -406,14 +406,18 @@ export class FingerspellRecognizer implements RecognitionEngine {
           } else if (letters[run.emitted]?.gloss !== letterOf(run)) {
             settle(run);
           } else if (
-            tracedOf(run.label) === undefined &&
             Math.abs(here[0] - run.anchor) / size >= o.doubleSlide &&
+            // D and I have traced twins: a short slide is a double, a long one is the start of a Z
+            (tracedOf(run.label) === undefined || Math.abs(here[0] - run.anchor) / size < o.travelThreshold / 2) &&
             t - run.restSince >= o.holdMs * 0.6
           ) {
             // slid sideways and settled again: the letter is doubled
             emit(run, true);
             letters[run.emitted]!.startMs = run.restSince;
             run.anchor = here[0];
+            // the new letter's travel starts here, so the slide is not counted toward a Z
+            run.sweep = 0;
+            run.sweepFrom = here[0];
           }
         } else {
           close();

@@ -45,12 +45,19 @@ function remember(el: TextTarget): void {
   chrome.runtime.sendMessage(message).catch(() => {});
 }
 
+/**
+ * An embedded frame (an ad, a widget) may take the typing target only when the user just clicked
+ * or typed in it: otherwise its script could focus a hidden field and receive what is signed.
+ */
+const topFrame = window === window.top;
+const userChose = () => topFrame || navigator.userActivation.isActive;
+
 document.addEventListener("focusin", (e) => {
   const el = editableOf(e);
-  if (el) remember(el);
+  if (el && userChose()) remember(el);
 });
 // a field that already had focus when the script arrived
-if (document.activeElement && isTextTarget(document.activeElement)) remember(document.activeElement);
+if (topFrame && document.activeElement && isTextTarget(document.activeElement)) remember(document.activeElement);
 
 chrome.runtime.onMessage.addListener((command: FieldCommand, _sender, respond: (r: FieldResult) => void) => {
   if (!command || typeof command.type !== "string" || !command.type.startsWith("opensli:")) return;

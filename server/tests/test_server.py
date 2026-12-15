@@ -105,6 +105,7 @@ def test_a_point_seen_on_one_side_of_a_gap_is_not_interpolated():
     (capture([{"t": 0, "rightHand": [[0, float("nan")]] * 21}]), "frames[0].rightHand"),
     (capture([frame(0), frame(0)]), "must increase"),
     (capture([frame(0), frame(5000)]), "frames per second"),
+    (capture([{"t": i * 199} for i in range(700)]), "at most 120 s"),
     (capture([{"pose": []}]), "frames[0].t"),
 ])
 def test_bad_captures_say_where(bad, where):
@@ -180,6 +181,12 @@ def test_synthesize_text_or_glosses():
     assert c.post("/v1/synthesize", json={"language": "ase", "text": "hi"}).status_code == 404
     assert c.post("/v1/synthesize", json={"language": "kvk", "text": "가" * 501}).status_code == 413
     assert c.post("/v1/synthesize", json={"language": "kvk", "glosses": ["가" * 501]}).status_code == 413
+
+
+def test_body_cap_holds_without_content_length():
+    app = create_app(Config(max_body_mb=0.001), {}, {"kvk": FakeSynthesizer()})
+    chunks = (b'{"language": "kvk", "text": "' + b"x" * 512 + b'"}' for _ in range(4))  # chunked: no Content-Length
+    assert TestClient(app).post("/v1/synthesize", content=chunks).status_code == 413
 
 
 def test_interpret_needs_a_language_model():

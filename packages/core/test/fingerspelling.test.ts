@@ -80,8 +80,10 @@ describe("fingerspelling round trip", () => {
     expect((await spell("HELLO")).read.text).toBe("HELLO");
     expect((await spell("JAZ")).read.text).toBe("JAZ");
     expect((await spell("JOY")).read.text).toBe("JOY");
-    // known limit: a traced letter doubled (the ZZ of JAZZ) reads as one, the two traces being one movement
-    expect((await spell("JAZZ")).read.text).toBe("JAZ");
+    // D and I have traced twins (Z, J) but slide and settle like any other doubled letter
+    for (const word of ["HIDDEN", "EDDIE", "SKIING"]) expect((await spell(word)).read.text, word).toBe(word);
+    // a traced letter doubled: read back from the synthesizer, unchecked on real hands
+    expect((await spell("JAZZ")).read.text).toBe("JAZZ");
   });
 
   it("does not take a hand turning to the next letter, or dropping to rest, for the wrist drawing a J", async () => {
