@@ -27,5 +27,8 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 include = ["opensli_server*"]
 
+[tool.setuptools.package-data]
+opensli_server = ["data/*.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -15,6 +15,14 @@ import type { SignFrame } from "./types.js";
  * - The utterance starts at the first active frame. `endCandidateMs` after the last active frame
  *   it may be over; if that holds for `holdMs` more it is over. Signing again for `resumeMs`
  *   cancels the candidate.
+ * - Hands that have left the signing space — seen resting below it, or last seen at the bottom
+ *   edge of the picture on their way out — end it sooner, after `restEndMs`: the signer is
+ *   plainly done, and an input method should not make them wait. (OpenSLI's addition. Hands held
+ *   still in the signing space wait the full time, and so do hands that merely stopped being
+ *   detected in the middle of the picture: on real webcams the hand tracker loses a moving hand
+ *   for up to a second and a half.)
+ * - With no shoulders in view (a camera close to the hand) the hand is its own yardstick: any
+ *   hand in the picture is in the signing space, and a shoulder width is taken as four palm lengths.
  *
  * Only frame timestamps decide — there are no timers — so a recording replays to the same result.
  */
@@ -25,6 +33,8 @@ export interface EndpointerOptions {
   resumeMs: number;
   endCandidateMs: number;
   holdMs: number;
+  /** end this long after the hands were seen to leave the signing space; 0 turns the rule off */
+  restEndMs: number;
   /** body landmarks below this visibility do not anchor the signing space */
   minVisibility: number;
   /**
@@ -40,6 +50,7 @@ export const DEFAULT_ENDPOINTER: EndpointerOptions = {
   resumeMs: 120,
   endCandidateMs: 500,
   holdMs: 1000,
+  restEndMs: 800,
   minVisibility: 0.5,
   raisedHandIsSigning: false,
 };
@@ -58,6 +69,10 @@ const BOX_ABOVE = 1.3;
 const BOX_BELOW_NO_HIPS = 2.0;
 /** with `raisedHandIsSigning`: the wrist must be at least this far above the bottom of the box */
 const RAISED_MARGIN = 0.5;
+/** a shoulder width in palm lengths, for when only a hand is in view */
+const PALMS_PER_SHOULDER_WIDTH = 4;
+/** a hand last seen with its wrist below this height of the picture (0 top, 1 bottom) was on its way out */
+const EXIT_Y = 0.9;
 
 interface Sample {
   t: number;
@@ -72,6 +87,9 @@ export class Endpointer {
   private lastActive: number | null = null;
   private runStart: number | null = null;
   private candidateSince: number | null = null;
+  /** since when the hands have been out of the signing space, and the lowest wrist when hands were last seen */
+  private goneSince: number | null = null;
+  private lastWristY = 0;
   private started = false;
   private ended = false;
 
@@ -93,6 +111,8 @@ export class Endpointer {
     this.lastActive = null;
     this.runStart = null;
     this.candidateSince = null;
+    this.goneSince = null;
+    this.lastWristY = 0;
     this.started = false;
     this.ended = false;
   }
@@ -101,12 +121,16 @@ export class Endpointer {
     return this.started && !this.ended;
   }
 
-  /** Feed one frame. Returns `"start"` on the first active frame and `"end"` once, when over. */
-  feed(frame: SignFrame): EndpointerEvent {
+  /**
+   * Feed one frame. Returns `"start"` on the first active frame and `"end"` once, when over.
+   * `engineActive`: the engine reading the utterance still sees input in this frame (a held
+   * fingerspelled letter), whatever the hands' movement says; it keeps a started utterance open.
+   */
+  feed(frame: SignFrame, engineActive = false): EndpointerEvent {
     if (this.ended) return null;
     const o = this.options;
     const t = frame.t;
-    const cls = this.classify(frame);
+    const cls = this.classify(frame) === "active" || (engineActive && this.started) ? "active" : "still";
     let event: EndpointerEvent = null;
     if (cls === "active") {
       this.runStart ??= t;
@@ -119,6 +143,11 @@ export class Endpointer {
       this.runStart = null;
     }
     if (this.lastActive === null) return event;
+    if (cls === "active") this.goneSince = null;
+    if (o.restEndMs > 0 && this.goneSince !== null && t - this.goneSince >= o.restEndMs) {
+      this.ended = true;
+      return "end";
+    }
     const resumed = this.runStart !== null && t - this.runStart >= o.resumeMs;
     if (this.candidateSince !== null && resumed) {
       this.candidateSince = null;
@@ -159,26 +188,51 @@ export class Endpointer {
     }
     const ref = this.pushHistory({ t: frame.t, xy, present });
 
-    if (anchor === null || !present.some(Boolean)) return "unknown";
-    const lh = pose[L_HIP];
-    const rh = pose[R_HIP];
-    const hipsY = usable(lh) && usable(rh) ? (lh[1]! + rh[1]!) / 2 : null;
-    const bottom = hipsY !== null && hipsY > anchor.my ? hipsY : anchor.my + BOX_BELOW_NO_HIPS * anchor.sw;
-    const top = anchor.my - BOX_ABOVE * anchor.sw;
-    const inside = present.map(
-      (on, k) =>
-        on &&
-        Math.abs(xy[2 * k]! - anchor.mx) <= BOX_HALF_WIDTH * anchor.sw &&
-        xy[2 * k + 1]! >= top &&
-        xy[2 * k + 1]! <= bottom,
-    );
-    if (!inside.some(Boolean)) return "still";
-    if (o.raisedHandIsSigning) {
-      // wrists are entries 0 and HAND_POINTS.length of the flattened hand points
-      for (const k of [0, HAND_POINTS.length]) {
-        if (inside[k] && xy[2 * k + 1]! <= bottom - RAISED_MARGIN * anchor.sw) return "active";
+    if (!present.some(Boolean)) {
+      // not detected: gone if last seen leaving by the bottom edge, otherwise probably just lost
+      if (this.lastWristY >= EXIT_Y) this.goneSince ??= frame.t;
+      return "unknown";
+    }
+    this.lastWristY = Math.max(frame.leftHand?.[0]?.[1] ?? 0, frame.rightHand?.[0]?.[1] ?? 0);
+    let inside: boolean[];
+    let sw: number;
+    if (anchor === null) {
+      // no body to measure against: the hand itself is the yardstick
+      let palm = 0;
+      for (const hand of [frame.leftHand, frame.rightHand]) {
+        const w = hand?.[0];
+        const m = hand?.[9];
+        if (w && m) palm = Math.max(palm, Math.hypot((m[0]! - w[0]!) * ax, m[1]! - w[1]!));
+      }
+      if (palm <= 0) return "unknown";
+      sw = palm * PALMS_PER_SHOULDER_WIDTH;
+      inside = present;
+    } else {
+      sw = anchor.sw;
+      const lh = pose[L_HIP];
+      const rh = pose[R_HIP];
+      const hipsY = usable(lh) && usable(rh) ? (lh[1]! + rh[1]!) / 2 : null;
+      const bottom = hipsY !== null && hipsY > anchor.my ? hipsY : anchor.my + BOX_BELOW_NO_HIPS * anchor.sw;
+      const top = anchor.my - BOX_ABOVE * anchor.sw;
+      inside = present.map(
+        (on, k) =>
+          on &&
+          Math.abs(xy[2 * k]! - anchor.mx) <= BOX_HALF_WIDTH * anchor.sw &&
+          xy[2 * k + 1]! >= top &&
+          xy[2 * k + 1]! <= bottom,
+      );
+      if (!inside.some(Boolean)) {
+        this.goneSince ??= frame.t;
+        return "still";
+      }
+      if (o.raisedHandIsSigning) {
+        // wrists are entries 0 and HAND_POINTS.length of the flattened hand points
+        for (const k of [0, HAND_POINTS.length]) {
+          if (inside[k] && xy[2 * k + 1]! <= bottom - RAISED_MARGIN * anchor.sw) return "active";
+        }
       }
     }
+    this.goneSince = null;
     if (ref === null) return "unknown";
     let maxDist = -1;
     inside.forEach((on, k) => {
@@ -186,7 +240,7 @@ export class Endpointer {
       maxDist = Math.max(maxDist, Math.hypot(xy[2 * k]! - ref.xy[2 * k]!, xy[2 * k + 1]! - ref.xy[2 * k + 1]!));
     });
     if (maxDist < 0) return "unknown";
-    const speed = maxDist / ((frame.t - ref.t) / 1000) / anchor.sw;
+    const speed = maxDist / ((frame.t - ref.t) / 1000) / sw;
     return speed >= o.velocityThreshold ? "active" : "still";
   }
 

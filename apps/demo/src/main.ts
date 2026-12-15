@@ -1,4 +1,4 @@
-import { fetchServerInfo, type ServerInfo, type SignRecognitionResult } from "@opensli/core";
+import { fetchServerInfo, type ServerInfo, type SignRecognitionResult, type Transcript } from "@opensli/core";
 import { defineElements } from "@opensli/web";
 
 defineElements();
@@ -8,6 +8,7 @@ const lang = $<HTMLSelectElement>("lang");
 const signIn = $("sign-in") as HTMLElementTagNameMap["sli-input"];
 const signOut = $("sign-out") as HTMLElementTagNameMap["sli-output"];
 const field = $<HTMLTextAreaElement>("field");
+const editor = $("editor");
 const tokens = $<HTMLOListElement>("tokens");
 const interpret = $<HTMLInputElement>("interpret");
 const continuous = $<HTMLInputElement>("continuous");
@@ -18,6 +19,8 @@ const engines = [...document.querySelectorAll<HTMLInputElement>('input[name="in-
 
 const SAMPLE: Record<string, string> = { ase: "HELLO WORLD", kvk: "버스 도착 시간을 알려주세요" };
 let server: ServerInfo | null = null;
+/** until the user picks a way to read, the page picks the most capable one available */
+let userChose = false;
 
 /** Reflect the chosen language and options onto the two elements, and disable what cannot work. */
 function apply(): void {
@@ -27,7 +30,7 @@ function apply(): void {
   const inPage = language === "ase";
 
   for (const radio of engines) radio.disabled = radio.value === "fingerspell" ? !inPage : !recognizes;
-  if (engines.find((r) => r.checked)?.disabled) {
+  if (!userChose || engines.find((r) => r.checked)?.disabled) {
     const usable = engines.find((r) => !r.disabled);
     if (usable) usable.checked = true;
   }
@@ -40,8 +43,8 @@ function apply(): void {
   if (chosen === "fingerspell" || !chosen) {
     signIn.setAttribute("engine", "fingerspell");
   } else {
-    signIn.setAttribute("engine", "remote");
-    signIn.setAttribute("mode", chosen);
+    signIn.setAttribute("engine", chosen === "auto" ? "auto" : "remote");
+    signIn.setAttribute("mode", chosen === "word" ? "word" : "continuous");
     signIn.setAttribute("server", "");
   }
 
@@ -60,10 +63,9 @@ function apply(): void {
   sayText.placeholder = SAMPLE[language] ?? "";
 }
 
-function showTokens(result: SignRecognitionResult): void {
-  if (!result.isFinal) return;
+function showTokens(transcript: Transcript): void {
   tokens.replaceChildren(
-    ...result.transcript.tokens.map((t) => {
+    ...transcript.tokens.map((t) => {
       const li = document.createElement("li");
       li.textContent = `${t.gloss} — ${(t.confidence * 100).toFixed(0)}%${t.kind === "fingerspell" ? " (fingerspelled)" : ""}`;
       if (t.alternatives?.length) {
@@ -77,8 +79,17 @@ function showTokens(result: SignRecognitionResult): void {
   );
 }
 
-signIn.addEventListener("result", (e) => showTokens((e as CustomEvent<SignRecognitionResult>).detail));
+signIn.addEventListener("result", (e) => {
+  const result = (e as CustomEvent<SignRecognitionResult>).detail;
+  if (result.isFinal) showTokens(result.transcript);
+});
+signIn.addEventListener("correct", (e) => showTokens((e as CustomEvent<Transcript>).detail));
+signIn.addEventListener("undo", () => tokens.replaceChildren());
+for (const el of engines) el.addEventListener("change", () => (userChose = true));
 for (const el of [lang, interpret, continuous, ...engines]) el.addEventListener("change", apply);
+// what is signed goes into whichever of the two fields was used last
+field.addEventListener("focus", () => (signIn.targetElement = null));
+editor.addEventListener("focus", () => (signIn.targetElement = editor));
 
 $<HTMLFormElement>("say").addEventListener("submit", (e) => {
   e.preventDefault();

@@ -30,6 +30,11 @@ export interface SessionOptions {
 /** One utterance being read. Frames go in as they are captured; `finish` settles the reading. */
 export interface RecognitionSession {
   push(frame: SignFrame): void;
+  /**
+   * Optional: true while the engine sees the signer still producing input that hand movement
+   * alone would not show — a held fingerspelled letter. The utterance is not ended meanwhile.
+   */
+  active?(): boolean;
   finish(): Promise<Transcript>;
   /** drop the utterance without reading it */
   cancel(): void;

@@ -1,40 +1,241 @@
 /** A field text can be typed into: an input, a textarea, or a contenteditable element. */
 export type TextTarget = HTMLInputElement | HTMLTextAreaElement | HTMLElement;
 
+/** Input types whose value is free text. */
+const TEXT_INPUTS = new Set(["text", "search", "url", "tel", "email", ""]);
+
 function isField(el: Element): el is HTMLInputElement | HTMLTextAreaElement {
   return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
 }
 
-/**
- * Put `text` into `target` at its caret, the way typing would: the selection is replaced, a
- * space is added when the text would otherwise run into the word before it, and an `input`
- * event is dispatched so frameworks watching the field see the change.
- */
-export function insertText(target: TextTarget, text: string): void {
-  if (!text) return;
-  if (isField(target)) {
-    const value = target.value;
-    const start = target.selectionStart ?? value.length;
-    const end = target.selectionEnd ?? value.length;
-    const before = value.slice(0, start);
-    const glue = before.length > 0 && !/\s$/.test(before) ? " " : "";
-    const next = before + glue + text + value.slice(end);
-    // set through the prototype so that React-style value tracking notices
-    const proto = target instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
-    const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
-    if (setter) setter.call(target, next);
-    else target.value = next;
-    const caret = before.length + glue.length + text.length;
-    try {
-      target.setSelectionRange(caret, caret);
-    } catch {
-      // input types without a text selection (email, number)
-    }
-    target.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: text }));
-    return;
+/** Whether `el` is something a person types text into (and not a password, a checkbox, …). */
+export function isTextTarget(el: Element | null): el is TextTarget {
+  if (!el) return false;
+  if (el instanceof HTMLTextAreaElement) return !el.readOnly && !el.disabled;
+  if (el instanceof HTMLInputElement) return TEXT_INPUTS.has(el.type) && !el.readOnly && !el.disabled;
+  return el instanceof HTMLElement && el.isContentEditable;
+}
+
+/** Text that was put into a field, so that it can be corrected or taken out again. */
+export interface InsertedText {
+  /** the text now in the field (without the space that may have been put before it) */
+  readonly text: string;
+  /**
+   * Put other text in its place. Returns false — and changes nothing — when the field no longer
+   * holds the text where it was put (the user has edited there since).
+   */
+  replace(text: string): boolean;
+  /** Take it out again, with the space that was put before it. False as for `replace`. */
+  undo(): boolean;
+}
+
+export interface InsertOptions {
+  /**
+   * Where to insert in a contenteditable element when it has lost the selection (it does as soon
+   * as the user clicks elsewhere): a range saved while it had it, see {@link rememberCaret}.
+   */
+  range?: Range | null;
+}
+
+const needsSpace = (before: string) => before.length > 0 && !/\s$/.test(before);
+/** a word dropped right in front of another word needs a space after it too (not before punctuation) */
+const needsSpaceAfter = (after: string) => /^[^\s.,;:!?)\]}'"’”]/.test(after);
+const sameText = (a: string, b: string) => a.replace(/ /g, " ") === b.replace(/ /g, " ");
+
+/** `document.execCommand`, where there is one: the one way to type into a field that keeps its undo history. */
+function exec(target: Element, command: "insertText" | "delete", value?: string): boolean {
+  const doc = target.ownerDocument;
+  if (typeof doc.execCommand !== "function") return false;
+  try {
+    return doc.execCommand(command, false, value);
+  } catch {
+    return false;
   }
-  const existing = target.textContent ?? "";
-  const glue = existing.length > 0 && !/\s$/.test(existing) ? " " : "";
-  target.append(document.createTextNode(glue + text));
-  target.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: text }));
+}
+
+function setValue(field: HTMLInputElement | HTMLTextAreaElement, value: string): void {
+  // set through the prototype so that React-style value tracking notices
+  const proto = field instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
+  const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+  if (setter) setter.call(field, value);
+  else field.value = value;
+}
+
+/** Replace `[start, end)` of a field's value with `text`, as typing would; returns the caret after it. */
+function typeIntoField(field: HTMLInputElement | HTMLTextAreaElement, start: number, end: number, text: string): number {
+  const before = field.value;
+  const expected = before.slice(0, start) + text + before.slice(end);
+  let typed = false;
+  try {
+    field.focus({ preventScroll: true });
+    field.setSelectionRange(start, end);
+    // typing through the editing command keeps Ctrl+Z working and tells frameworks by itself
+    typed = field.ownerDocument.activeElement === field && exec(field, text ? "insertText" : "delete", text) && field.value === expected;
+  } catch {
+    // input types without a text selection (email, number)
+  }
+  if (!typed) {
+    setValue(field, expected);
+    try {
+      field.setSelectionRange(start + text.length, start + text.length);
+    } catch {
+      // no text selection on this input type
+    }
+    field.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: text ? "insertText" : "deleteContentBackward", data: text || null }));
+  }
+  return start + text.length;
+}
+
+function insertIntoField(field: HTMLInputElement | HTMLTextAreaElement, text: string): InsertedText {
+  const value = field.value;
+  const start = field.selectionStart ?? value.length;
+  const end = field.selectionEnd ?? value.length;
+  const glue = needsSpace(value.slice(0, start)) ? " " : "";
+  const tail = needsSpaceAfter(value.slice(end)) ? " " : "";
+  let at = start;
+  let current = glue + text + tail;
+  typeIntoField(field, start, end, current);
+  const locate = (): boolean => {
+    if (field.value.slice(at, at + current.length) === current) return true;
+    // text typed before it moves it; it is still what stands just before the caret
+    const caret = field.selectionStart ?? -1;
+    if (caret >= current.length && field.value.slice(caret - current.length, caret) === current) {
+      at = caret - current.length;
+      return true;
+    }
+    return false;
+  };
+  const put = (next: string): boolean => {
+    if (!locate()) return false;
+    typeIntoField(field, at, at + current.length, next);
+    current = next;
+    return true;
+  };
+  return {
+    get text() {
+      return current.slice(glue.length, current.length - tail.length);
+    },
+    replace: (next) => put(glue + next + tail),
+    undo: () => put(""),
+  };
+}
+
+/** The text of `target` up to the start of `range`. */
+function textBefore(target: HTMLElement, range: Range): string {
+  const probe = range.cloneRange();
+  probe.selectNodeContents(target);
+  probe.setEnd(range.startContainer, range.startOffset);
+  return probe.toString();
+}
+
+/** The text of `target` from the end of `range` on. */
+function textAfter(target: HTMLElement, range: Range): string {
+  const probe = range.cloneRange();
+  probe.selectNodeContents(target);
+  probe.setStart(range.endContainer, range.endOffset);
+  return probe.toString();
+}
+
+function insertIntoEditable(target: HTMLElement, text: string, saved?: Range | null): InsertedText | null {
+  const doc = target.ownerDocument;
+  const selection = doc.getSelection();
+  if (!selection) return null;
+  const inside = (r: Range | null | undefined): r is Range => !!r && target.contains(r.commonAncestorContainer);
+  const live = selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
+  let range: Range;
+  if (inside(live)) range = live;
+  else if (inside(saved)) range = saved.cloneRange();
+  else {
+    range = doc.createRange();
+    range.selectNodeContents(target);
+    range.collapse(false);
+  }
+  const glue = needsSpace(textBefore(target, range)) ? " " : "";
+  const tail = needsSpaceAfter(textAfter(target, range)) ? " " : "";
+  let current = glue + text + tail;
+
+  /** type `next` over the current selection, through the editor if it will take it */
+  const type = (next: string): void => {
+    const before = target.textContent ?? "";
+    // editors (ProseMirror, Lexical, Slate, Draft) handle the editing command as they do typing
+    if (exec(target, next ? "insertText" : "delete", next) && (target.textContent ?? "") !== before) return;
+    const sel = doc.getSelection();
+    if (!sel || sel.rangeCount === 0) return;
+    const r = sel.getRangeAt(0);
+    const event = new InputEvent("beforeinput", { bubbles: true, cancelable: true, inputType: next ? "insertText" : "deleteContentBackward", data: next || null });
+    if (!target.dispatchEvent(event)) return; // an editor took it from the event
+    r.deleteContents();
+    if (next) {
+      const node = doc.createTextNode(next);
+      r.insertNode(node);
+      r.setStartAfter(node);
+    }
+    r.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(r);
+    target.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: next ? "insertText" : "deleteContentBackward", data: next || null }));
+  };
+
+  target.focus({ preventScroll: true });
+  selection.removeAllRanges();
+  selection.addRange(range);
+  type(current);
+
+  /** select what was inserted, if it still stands just before the caret */
+  const select = (): boolean => {
+    const sel = doc.getSelection();
+    if (!sel || sel.rangeCount === 0 || !sel.isCollapsed || !target.contains(sel.anchorNode)) return false;
+    if (current.length === 0) return true;
+    if (typeof sel.modify !== "function") return false;
+    const caret = sel.getRangeAt(0).cloneRange();
+    for (let i = 0; i < current.length; i++) sel.modify("extend", "backward", "character");
+    if (sameText(sel.toString(), current)) return true;
+    sel.removeAllRanges();
+    sel.addRange(caret);
+    return false;
+  };
+  const put = (next: string): boolean => {
+    target.focus({ preventScroll: true });
+    if (!select()) return false;
+    type(next);
+    current = next;
+    return true;
+  };
+  return {
+    get text() {
+      return current.slice(glue.length, current.length - tail.length);
+    },
+    replace: (next) => put(glue + next + tail),
+    undo: () => put(""),
+  };
+}
+
+/**
+ * Put `text` into `target` at its caret, the way typing a word would: the selection is replaced,
+ * a space is added where the text would otherwise run into the word before or after it, the field's own undo
+ * history is kept where the browser allows, and editors and frameworks watching the field see
+ * the change. Works on inputs, textareas and contenteditable editors.
+ *
+ * Returns a handle to correct or remove what was inserted, or null when nothing was.
+ */
+export function insertText(target: TextTarget, text: string, options: InsertOptions = {}): InsertedText | null {
+  if (!text) return null;
+  return isField(target) ? insertIntoField(target, text) : insertIntoEditable(target, text, options.range);
+}
+
+/**
+ * Keep track of the caret in a contenteditable element, which forgets it when focus goes
+ * elsewhere (to a "start signing" button, say). Returns a getter for the last caret seen inside
+ * `target` and a function to stop watching.
+ */
+export function rememberCaret(target: HTMLElement): { range: () => Range | null; stop: () => void } {
+  const doc = target.ownerDocument;
+  let last: Range | null = null;
+  const onChange = () => {
+    const sel = doc.getSelection();
+    if (sel && sel.rangeCount > 0 && target.contains(sel.anchorNode)) last = sel.getRangeAt(0).cloneRange();
+  };
+  onChange();
+  doc.addEventListener("selectionchange", onChange);
+  return { range: () => last, stop: () => doc.removeEventListener("selectionchange", onChange) };
 }

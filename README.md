@@ -17,7 +17,8 @@ It is an interface layer, not a model. The API is shaped like the Web Speech API
 that read and produce signing plug in behind it as *engines*.
 
 **Status: early (0.1).** The pieces below run end to end, but nothing here has been reviewed by
-Deaf signers yet and live-camera accuracy is unmeasured. See [what works](#what-works-today).
+Deaf signers yet, and no person has yet used it in front of a live camera: the numbers below come
+from recordings. See [what works](#what-works-today).
 
 ## How it fits together
 
@@ -28,10 +29,11 @@ Deaf signers yet and live-camera accuracy is unmeasured. See [what works](#what-
         SignRecognition ── finds where an utterance starts and ends
               │
               ├─ FingerspellRecognizer   in the page, no download, ASL alphabet
-              └─ RemoteRecognizer ─────▶ OpenSLI server ─▶ sign recognition model ─▶ glosses
-                                                         └▶ Claude: glosses ─▶ sentence (optional)
+              ├─ RemoteRecognizer ─────▶ OpenSLI server ─▶ sign recognition model ─▶ glosses
+              │                                          └▶ Claude: glosses ─▶ sentence (optional)
+              └─ CompositeRecognizer     both: a spelled utterance is read in the page, the rest by the server
               ▼
-        text in any field / `result` events
+        text at the caret of any field, with other readings to pick from and an undo
 
  text ──▶ SignSynthesis ─┬─ FingerspellSynthesizer   in the page, a generated hand
                          └─ RemoteSynthesizer ─────▶ OpenSLI server ─▶ sign lexicon ─▶ frames
@@ -42,8 +44,9 @@ Deaf signers yet and live-camera accuracy is unmeasured. See [what works](#what-
 | Package | What it is |
 |---|---|
 | [`@opensli/core`](packages/core) | The data model, `SignRecognition` / `SignSynthesis`, utterance endpointing, the engine interfaces, and ASL fingerspelling in both directions. No dependencies; runs anywhere JavaScript does. |
-| [`@opensli/web`](packages/web) | The browser: camera → landmarks, a canvas renderer, and the `<sli-input>` / `<sli-output>` elements. |
+| [`@opensli/web`](packages/web) | The browser: camera → landmarks, a canvas renderer, typing into fields and editors, and the `<sli-input>` / `<sli-output>` elements. |
 | [`server/`](server) | A Python server that puts recognition and synthesis models behind [one small HTTP API](docs/PROTOCOL.md). |
+| [`apps/extension`](apps/extension) | A browser extension: sign into any text field on any site, and have selected text signed back. |
 | [`apps/demo`](apps/demo) | A page that uses all of it. |
 
 ## Try it
@@ -62,20 +65,36 @@ cp models.example.toml models.local.toml   # point it at your checkpoints
 uv run opensli-server                      # http://127.0.0.1:8200; the demo proxies /v1 to it
 ```
 
+To use it on real sites, build the [browser extension](apps/extension) and load it into Chrome:
+
+```bash
+pnpm --filter @opensli/extension build     # then chrome://extensions → Load unpacked → apps/extension/dist
+```
+
+### Signing to type
+
+Press **Start signing**, sign, and lower your hands: the utterance ends, and what was read is
+typed at the caret. Under the camera are the other things the signing could have been — pick
+one and the text in the field is replaced — and an **Undo**. Fingerspelling is read one word per
+utterance: spell the word, letter by letter and held briefly, then lower your hand.
+
 ## Using it in code
 
 ```ts
-import { FingerspellRecognizer, RemoteRecognizer, SignRecognition } from "@opensli/core";
-import { HolisticCamera } from "@opensli/web";
+import { CompositeRecognizer, FingerspellRecognizer, RemoteRecognizer, SignRecognition } from "@opensli/core";
+import { HolisticCamera, insertText } from "@opensli/web";
 
 const recognition = new SignRecognition({
   source: new HolisticCamera(),
-  engine: new RemoteRecognizer(["ase"], { baseUrl: "https://sli.example", interpret: true }),
+  // signs by the server, spelled words in the page, without the signer saying which is coming
+  engine: new CompositeRecognizer(new FingerspellRecognizer(), new RemoteRecognizer(["ase"], { baseUrl: "https://sli.example" })),
   lang: "ase",
   continuous: true,
 });
 recognition.on("result", ({ isFinal, transcript }) => {
-  if (isFinal) console.log(transcript.text, transcript.tokens);
+  if (!isFinal) return;
+  const typed = insertText(document.querySelector("textarea")!, transcript.text); // at the caret, as typing would
+  // transcript.tokens[i].alternatives are the other readings: typed?.replace("shop"), or typed?.undo()
 });
 await recognition.start();
 ```
@@ -98,12 +117,17 @@ Writing an engine means implementing `RecognitionEngine` or `SynthesisEngine` fr
 
 | | American Sign Language (`ase`) | Korean Sign Language (`kvk`) |
 |---|---|---|
-| Fingerspelling in | In the page. 22 of 26 letters read correctly on one signer's reference recordings, which the handshapes were also tuned on; H, M and N are confused with neighbours and J needs its movement. **Not yet tried on a live camera.** | — |
-| Signs in | Server engine: isolated signs, 2,000 WLASL glosses. On the WLASL2000 test split (2,878 clips) sent through the server as a browser would: **56.2% top-1, 81.0% top-5**; 11% of clips are rejected as "no sign" by the default thresholds, and the model scores 63.0% when forced to answer. Research-licensed weights. | Server engine: continuous signing, about 3,000 glosses. Synthesized signing read back exactly in a round-trip check. |
-| Sign out | Fingerspelling by a generated hand. No lexicon of ASL signs yet. | Server engine: 4,271-entry lexicon of recorded signs, joined; unknown words fingerspelled. |
+| Fingerspelling in | In the page. On recordings of 12 signers forming single letters (150 clips, 21 letters; no C, L, X, Y, Z among them), played through the recognizer as a camera would deliver them, **79% of the letters are read** — but the handshapes were calibrated on those same signers; for a signer left out of the calibration the handshape matcher alone reads about 78% (57% before the calibration). A to F, H, I, K, R to W are read reliably; M, N, O, P and Q about half the time; J in 4 of 7 clips. Whole words have only been read back from the synthesizer's own spelling. **Not yet tried by a person on a live camera.** | — |
+| Signs in | Server engine: isolated signs, 2,000 WLASL glosses. On the WLASL2000 test split (2,878 clips) sent through the server as a browser would: **56.2% top-1, 81.0% top-5**. Played through the whole client path (utterance detection, the auto engine, the server) on 40 other clips: the sign read was the right one in 55%, and the right one was **among the readings offered to pick from in 88%**. Research-licensed weights. | Server engine: continuous signing, about 3,000 glosses. Synthesized signing read back exactly in a round-trip check; 12 of 15 real webcam captures produce a reading (unlabelled, so not scored). |
+| Sign out | Server engine: signs from a lexicon of recorded signs (2,000 glosses when built from WLASL — research use only), joined into one motion, with words it lacks fingerspelled by the generated hand on the same body; text is signed word for word, not in ASL grammar. Synthesized single signs sent back to the recognizer were read as the same sign in 96% of 200 once the resting hands the engine draws by default are left out (`rest_hands = false`), 67% with them — a check that joining does not damage the signs, not of how they look. A sentence takes under 0.1 s. Without a server, fingerspelling by a generated hand in the page. | Server engine: 4,271-entry lexicon of recorded signs, joined; unknown words fingerspelled. |
 | Glosses → sentence | Claude, on the server (`interpret`). Implemented; not exercised against the live API in this repository's checks. | same |
+| Typing | At the caret of inputs, textareas and `contenteditable` editors, keeping the field's own undo; a reading can be swapped for another or taken out again. Checked in Chromium on plain fields, on ProseMirror (tiptap) and Quill editors, and through the extension. | same |
 
 Sign output is drawn as a stick figure. An avatar is a renderer someone still has to write.
+
+Real webcams are slower than one might assume: the 43 webcam captures this was checked against
+run at 7 to 22 frames per second, and the hand tracker loses a moving hand for up to a second
+and a half. Utterance detection is written for that.
 
 ## Design choices worth knowing
 
@@ -112,8 +136,14 @@ Sign output is drawn as a stick figure. An avatar is a renderer someone still ha
 - **Glosses are not text.** A recognizer returns labels of signs in signing order. Turning that
   into a sentence is translation between two languages, so it is a separate, optional step and
   the tokens are always returned alongside.
+- **Recognition offers, the signer decides.** A sign recognizer is right a little over half the
+  time and nearly right most of the rest, so every reading comes with its runners-up and one tap
+  swaps it. That is how an input method for an uncertain reading has to work.
+- **No mode switch.** Whether an utterance is fingerspelled or signed is worked out from the
+  signing, not asked of the signer.
 - **No model or recorded signing is in this repository.** The fingerspelling hand is generated
-  from a table of joint angles, which is why it can be Apache-2.0 like the rest.
+  from a table of joint angles — measured on recordings, but only the angles are here — which
+  is why it can be Apache-2.0 like the rest.
 
 ## Documents
 

@@ -34,3 +34,5 @@ details { margin-top: 12px; font-size: .9rem; }
 #tokens { margin: 8px 0 0; padding-left: 20px; }
 #tokens li { margin-bottom: 2px; }
 #tokens .alt { color: var(--muted); }
+.editor { font-weight: 400; font-size: 1rem; min-height: 4.5em; color: inherit; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+.editor:empty::before { content: "Click here to type into this one instead."; color: var(--muted); }

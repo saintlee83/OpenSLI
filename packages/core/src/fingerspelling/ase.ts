@@ -1,88 +1,82 @@
-import type { FingerPose, Handshape, Orientation, ThumbPose } from "./hand.js";
+import type { Handshape, Orientation } from "./hand.js";
 
 /**
  * The American manual alphabet as handshapes of the parametric hand.
  *
- * STATUS: authored from published descriptions of the alphabet and tuned against one signer's
- * reference recordings. It has NOT been reviewed by Deaf signers yet; treat it as a starting
- * point (see docs/ROADMAP.md).
+ * STATUS: first authored from published descriptions of the alphabet, then calibrated against
+ * real hands: the joint angles and the way each letter is held were measured on MediaPipe
+ * landmarks of thirteen signers forming the letters (one from the MIT-licensed
+ * spoken-to-signed-translation lexicon, twelve from WLASL letter clips) and the table was set to
+ * those measurements. Only the resulting angles are here; no recording is included. B, Q, X and Z
+ * were then set by hand (see their entries). C, L, X, Y and Z rest on a single signer. It has
+ * NOT been reviewed by Deaf signers yet (docs/ROADMAP.md).
+ *
+ * Fingers are [knuckle, middle joint, end joint, spread], the thumb [out, front, mcp, ip] and the
+ * orientation [pitch, yaw, roll], all in degrees (hand.ts). Most letters are held upright with
+ * the palm toward the viewer, turned a little toward the signer's other side. G and H point
+ * across the body with the palm toward the signer; P and Q point down.
  *
  * J and Z are traced in the air. Their entries hold the handshape (J is I's, Z is the pointing
- * hand); the movement is in {@link ASE_MOTION}.
+ * hand); the movement is in {@link ASE_MOTION} and {@link ASE_TURN}.
  */
-
-const FIST: FingerPose = [85, 100, 65, 0];
-const OPEN: FingerPose = [0, 0, 0, 0];
-const open = (spread: number): FingerPose => [0, 0, 0, spread];
-/** a finger folded over the thumb (M, N, T): bent at the knuckle, loosely closed */
-const OVER: FingerPose = [80, 80, 35, 0];
-/** a finger draped over the thumb and leaning toward it (M, N) */
-const DRAPED: FingerPose = [60, 80, 35, 22];
-/** a finger curved to meet the thumb tip (O, D, F) */
-const ROUND: FingerPose = [52, 58, 35, 0];
-
-/** thumb folded across the front of the closed fingers */
-const ACROSS: ThumbPose = [5, 50, 55, 40];
-/** thumb lying against the side of the index finger */
-const BESIDE: ThumbPose = [18, 8, 5, 5];
-/** thumb tip meeting curved fingertips */
-const PINCH: ThumbPose = [25, 55, 22, 20];
-
-/** how a raised hand is usually held: the palm leans back a little, so closed fingers show their first bone */
-const UP: Orientation = [-30, 0, 0];
-/** letters shown from the side so the opening between thumb and fingers is visible (C, O, X) */
-const TURNED: Orientation = [-15, 50, 0];
-/** G: forearm up, the hand seen from its edge, index and thumb pointing across the body */
-const EDGE_ON: Orientation = [0, 90, 0];
-/** H, P, Q: pointing across the body with the palm turned down (H is held higher, see its entry) */
-const PALM_DOWN: Orientation = [0, 90, -100];
-
-const up = (shape: Omit<Handshape, "orientation">): Handshape => ({ ...shape, orientation: UP });
-
 export const ASE_ALPHABET: Record<string, Handshape> = {
-  A: up({ thumb: BESIDE, index: FIST, middle: FIST, ring: FIST, pinky: FIST }),
-  B: up({ thumb: [20, 35, 65, 45], index: open(3), middle: open(0), ring: open(-3), pinky: open(-6) }),
-  C: up({ thumb: [45, 50, 12, 18], index: [35, 45, 28, 2], middle: [35, 45, 28, 0], ring: [35, 45, 28, -2], pinky: [35, 45, 28, -5] }),
-  D: up({ thumb: PINCH, index: OPEN, middle: ROUND, ring: ROUND, pinky: [55, 62, 35, 0] }),
-  E: up({ thumb: [5, 35, 60, 45], index: [35, 100, 60, 0], middle: [35, 100, 60, 0], ring: [35, 100, 60, 0], pinky: [35, 100, 60, 0] }),
-  F: up({ thumb: PINCH, index: ROUND, middle: open(0), ring: open(-10), pinky: open(-20) }),
-  G: { thumb: [10, 80, 0, 0], index: [85, 0, 0, 0], middle: FIST, ring: FIST, pinky: FIST, orientation: EDGE_ON },
-  H: { thumb: [10, 30, 40, 30], index: open(2), middle: open(-1), ring: FIST, pinky: FIST, orientation: [0, 90, -50] },
-  I: up({ thumb: ACROSS, index: FIST, middle: FIST, ring: FIST, pinky: open(-8) }),
-  J: up({ thumb: ACROSS, index: FIST, middle: FIST, ring: FIST, pinky: open(-8) }),
-  K: up({ thumb: [20, 42, 8, 0], index: open(5), middle: [55, 0, 0, -4], ring: FIST, pinky: FIST }),
-  L: up({ thumb: [75, 5, 0, 0], index: OPEN, middle: FIST, ring: FIST, pinky: FIST }),
-  M: up({ thumb: [0, 35, 70, 40], index: DRAPED, middle: DRAPED, ring: DRAPED, pinky: FIST }),
-  N: up({ thumb: [0, 35, 55, 35], index: DRAPED, middle: DRAPED, ring: FIST, pinky: FIST }),
-  O: { thumb: PINCH, index: ROUND, middle: ROUND, ring: ROUND, pinky: [55, 62, 35, 0], orientation: TURNED },
-  P: { thumb: [20, 42, 8, 0], index: open(5), middle: [55, 0, 0, -4], ring: FIST, pinky: FIST, orientation: PALM_DOWN },
-  Q: { thumb: [10, 35, 0, 0], index: OPEN, middle: FIST, ring: FIST, pinky: FIST, orientation: PALM_DOWN },
-  R: up({ thumb: ACROSS, index: [8, 0, 0, -7], middle: [0, 0, 0, 11], ring: FIST, pinky: FIST }),
-  S: up({ thumb: ACROSS, index: FIST, middle: FIST, ring: FIST, pinky: FIST }),
-  T: up({ thumb: [5, 40, 35, 20], index: OVER, middle: FIST, ring: FIST, pinky: FIST }),
-  U: up({ thumb: ACROSS, index: open(2), middle: open(-1), ring: FIST, pinky: FIST }),
-  V: up({ thumb: ACROSS, index: open(14), middle: open(-10), ring: FIST, pinky: FIST }),
-  W: up({ thumb: [5, 45, 65, 45], index: open(16), middle: open(0), ring: open(-16), pinky: [80, 90, 60, 0] }),
-  X: { thumb: ACROSS, index: [15, 95, 60, 0], middle: FIST, ring: FIST, pinky: FIST, orientation: TURNED },
-  Y: up({ thumb: [70, 0, 0, 0], index: FIST, middle: FIST, ring: FIST, pinky: open(-25) }),
-  Z: up({ thumb: ACROSS, index: OPEN, middle: FIST, ring: FIST, pinky: FIST }),
+  A: { thumb: [26, 7, 7, 0], index: [88, 77, 50, -6], middle: [95, 82, 53, -11], ring: [95, 85, 55, -20], pinky: [95, 93, 60, -20], orientation: [2, 6, -4] },
+  // a flat hand: set straight by hand (the measured fingers lean forward, which is MediaPipe's depth, not the letter)
+  B: { thumb: [29, 0, 81, 16], index: [4, 6, 4, -6], middle: [2, 8, 5, -3], ring: [2, 8, 5, 1], pinky: [2, 8, 5, 6], orientation: [4, 13, -11] },
+  C: { thumb: [36, 52, 0, 0], index: [18, 15, 10, -8], middle: [-4, 46, 30, 2], ring: [-5, 38, 25, 8], pinky: [1, 21, 14, 10], orientation: [11, 29, -18] },
+  D: { thumb: [37, 24, 67, 0], index: [5, 6, 4, -11], middle: [34, 79, 51, 1], ring: [26, 82, 53, 20], pinky: [17, 68, 44, 20], orientation: [8, 35, 0] },
+  E: { thumb: [31, 1, 73, 54], index: [8, 97, 63, -7], middle: [2, 110, 72, -5], ring: [-5, 110, 72, 0], pinky: [-5, 84, 55, 9], orientation: [1, 14, -15] },
+  F: { thumb: [51, 13, 86, 0], index: [36, 77, 50, 3], middle: [5, 12, 8, -3], ring: [5, 1, 1, -12], pinky: [-3, 0, 0, -20], orientation: [5, 20, -9] },
+  G: { thumb: [-5, 23, 3, 10], index: [56, 0, 0, -20], middle: [89, 110, 72, 20], ring: [91, 96, 62, 3], pinky: [94, 90, 59, -11], orientation: [-32, 154, -50] },
+  H: { thumb: [-4, 1, 25, 25], index: [14, 1, 1, -20], middle: [20, 0, 0, -20], ring: [29, 110, 72, -20], pinky: [27, 110, 72, -20], orientation: [-16, 160, -58] },
+  I: { thumb: [34, 7, 35, 59], index: [53, 99, 64, -18], middle: [73, 88, 57, -20], ring: [70, 92, 60, -20], pinky: [3, 1, 1, -9], orientation: [-1, 14, -11] },
+  J: { thumb: [34, 7, 35, 59], index: [53, 99, 64, -18], middle: [73, 88, 57, -20], ring: [70, 92, 60, -20], pinky: [3, 1, 1, -9], orientation: [-1, 14, -11] },
+  K: { thumb: [13, 11, 28, 0], index: [10, 0, 0, -6], middle: [45, 3, 2, 19], ring: [94, 67, 44, -20], pinky: [95, 66, 43, -20], orientation: [8, 24, 1] },
+  L: { thumb: [36, 28, 0, 0], index: [10, 0, 0, -2], middle: [79, 72, 47, 14], ring: [91, 76, 49, -9], pinky: [87, 88, 57, -20], orientation: [20, 19, 5] },
+  M: { thumb: [18, 1, 64, 32], index: [36, 90, 59, 15], middle: [23, 107, 70, 20], ring: [10, 100, 65, 22], pinky: [81, 85, 55, -20], orientation: [1, 13, -4] },
+  N: { thumb: [30, 1, 70, 10], index: [33, 87, 57, 20], middle: [49, 105, 68, -20], ring: [95, 79, 51, -20], pinky: [95, 85, 55, -20], orientation: [1, 13, -7] },
+  O: { thumb: [30, 26, 53, 0], index: [28, 75, 49, -20], middle: [29, 82, 53, 0], ring: [18, 76, 49, 20], pinky: [17, 50, 33, 20], orientation: [-3, 42, -12] },
+  P: { thumb: [1, 22, 13, 65], index: [17, 31, 20, -20], middle: [70, 10, 7, -20], ring: [94, 90, 59, 20], pinky: [92, 81, 53, 9], orientation: [-33, 138, -113] },
+  // signers hold Q too differently to measure one; this is G's hand turned to point down
+  Q: { thumb: [-5, 23, 3, 10], index: [56, 0, 0, -20], middle: [89, 110, 72, 20], ring: [91, 96, 62, 3], pinky: [94, 90, 59, -11], orientation: [-32, 154, -160] },
+  R: { thumb: [35, 5, 88, 0], index: [9, 0, 0, -16], middle: [6, 5, 3, -2], ring: [27, 110, 72, -5], pinky: [61, 98, 64, -20], orientation: [7, 19, -6] },
+  S: { thumb: [23, 0, 48, 45], index: [43, 105, 68, 8], middle: [63, 110, 72, -11], ring: [80, 107, 70, -20], pinky: [87, 108, 70, -20], orientation: [3, 15, -13] },
+  T: { thumb: [10, 5, 22, 11], index: [36, 92, 60, 14], middle: [87, 87, 57, -18], ring: [95, 85, 55, -20], pinky: [90, 99, 64, -20], orientation: [0, 10, -6] },
+  U: { thumb: [28, 2, 87, 4], index: [8, 0, 0, -6], middle: [6, 0, 0, -4], ring: [50, 107, 70, -20], pinky: [67, 102, 66, -20], orientation: [8, 17, -1] },
+  V: { thumb: [29, 5, 92, 0], index: [14, 0, 0, 14], middle: [5, 0, 0, -14], ring: [56, 102, 66, -20], pinky: [75, 96, 62, -20], orientation: [8, 17, 1] },
+  W: { thumb: [29, -10, 95, 7], index: [2, 15, 10, 17], middle: [-1, 4, 3, -4], ring: [6, 4, 3, -16], pinky: [6, 103, 67, 20], orientation: [7, 15, -5] },
+  // S's fist with the index finger hooked (by hand: the one recording of X was barely hooked)
+  X: { thumb: [23, 0, 48, 45], index: [10, 85, 55, 0], middle: [63, 110, 72, -11], ring: [80, 107, 70, -20], pinky: [87, 108, 70, -20], orientation: [8, 35, 0] },
+  Y: { thumb: [41, 23, 0, 0], index: [95, 56, 36, 20], middle: [95, 62, 40, 13], ring: [95, 68, 44, 6], pinky: [5, 0, 0, -25], orientation: [7, 8, 2] },
+  // S's fist with the index finger pointing (by hand: the recording of Z is mid-stroke)
+  Z: { thumb: [23, 0, 48, 45], index: [8, 0, 0, -6], middle: [63, 110, 72, -11], ring: [80, 107, 70, -20], pinky: [87, 108, 70, -20], orientation: [8, 20, 0] },
 };
 
 /**
  * Movement of the traced letters as a path of the hand, in palm lengths, x toward the viewer's
- * right and y up, starting at the origin. The synthesizer moves the hand along it; the
- * recognizer only checks that the hand travelled (a held I is I, a moving I is J).
+ * right and y up, starting at the origin. The synthesizer moves the hand along it.
  */
 export const ASE_MOTION: Record<string, [number, number][]> = {
-  // a hook: down, then curling toward the signer's thumb side
-  J: [[0, 0], [0, -0.9], [-0.25, -1.35], [-0.7, -1.3], [-0.95, -0.9]],
+  // the wrist dips as it turns; the hook of the J is drawn by the little finger as the hand turns over (ASE_TURN)
+  J: [[0, 0], [0, -0.8], [0.15, -1.2], [0.4, -1.1]],
   // the letter Z as the viewer reads it mirrored, i.e. as the signer writes it
   Z: [[0, 0], [-1.1, 0], [0, -1.1], [-1.1, -1.1]],
+};
+
+/**
+ * How far the hand turns while a traced letter is drawn, added to the letter's orientation over
+ * the stroke. J is drawn by the wrist: the palm turns from the viewer toward the signer and the
+ * little finger sweeps the hook.
+ */
+export const ASE_TURN: Record<string, Orientation> = {
+  J: [0, 125, 0],
 };
 
 /** The static letter a moving handshape is read as, and vice versa. */
 export const ASE_MOVING: Record<string, string> = { I: "J", J: "J", D: "Z", Z: "Z" };
 export const ASE_STILL: Record<string, string> = { J: "I", Z: "D" };
+/** What tells a traced letter from its still twin: the hand turning over, or travelling. */
+export const ASE_TRACED_BY: Record<string, "twist" | "travel"> = { J: "twist", Z: "travel" };
 
 export const ASE_LETTERS = Object.keys(ASE_ALPHABET);
 

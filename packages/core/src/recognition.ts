@@ -68,6 +68,8 @@ export class SignRecognition {
   private utteranceStart = 0;
   private running = false;
   private pending = 0;
+  /** counts start() calls, so a reading that outlives an abort is not delivered into the next run */
+  private generation = 0;
   private abortController: AbortController | null = null;
 
   constructor(options: SignRecognitionOptions) {
@@ -79,9 +81,7 @@ export class SignRecognition {
       maxUtteranceMs: 30000,
       ...options,
     };
-    const fingerspelling = !options.engine.info.kinds.includes("sign");
-    // held letters are signing too; lexical signs end when the hands stop or drop
-    this.endpointer = new Endpointer({ raisedHandIsSigning: fingerspelling, ...this.options.endpointer });
+    this.endpointer = new Endpointer(this.options.endpointer);
   }
 
   get listening(): boolean {
@@ -102,6 +102,8 @@ export class SignRecognition {
   async start(): Promise<void> {
     if (this.running) return;
     this.running = true;
+    this.generation++;
+    this.pending = 0;
     this.abortController = new AbortController();
     const { source } = this.options;
     try {
@@ -154,7 +156,9 @@ export class SignRecognition {
 
   private onFrame(frame: SignFrame): void {
     const o = this.options;
-    const event = this.endpointer.feed(frame);
+    // the engine sees the frame first: a letter it is reading keeps the utterance open
+    this.session?.push(frame);
+    const event = this.endpointer.feed(frame, this.session?.active?.() ?? false);
     if (!this.session) {
       this.preRoll.push(frame);
       while (this.preRoll.length > 1 && frame.t - this.preRoll[0]!.t > o.preRollMs) this.preRoll.shift();
@@ -172,7 +176,6 @@ export class SignRecognition {
       this.emit("signstart");
       return;
     }
-    this.session.push(frame);
     if (event === "end" || frame.t - this.utteranceStart >= o.maxUtteranceMs) {
       if (!o.continuous) this.detach();
       this.finishUtterance();
@@ -193,17 +196,20 @@ export class SignRecognition {
     this.endpointer.reset();
     this.pending++;
     this.emit("signend");
+    const generation = this.generation;
+    const current = () => this.running && this.generation === generation;
     session
       .finish()
       .then((transcript) => {
-        if (!this.running) return;
+        if (!current()) return;
         if (transcript.tokens.length === 0) this.emit("nomatch");
         else this.deliver(transcript.tokens, true, transcript);
       })
       .catch((e) => {
-        if (this.running && !this.abortController?.signal.aborted) this.emit("error", toError(e));
+        if (current() && !this.abortController?.signal.aborted) this.emit("error", toError(e));
       })
       .finally(() => {
+        if (this.generation !== generation) return;
         this.pending = Math.max(0, this.pending - 1);
         this.maybeEnd();
       });

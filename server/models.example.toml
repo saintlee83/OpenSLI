@@ -20,6 +20,17 @@ engine = "sign2text"
 checkpoint = "../../models/rw_webcam_neg"
 package_dir = "../../ksl-sign2text"
 
+# American Sign Language output: English text (word for word, not ASL grammar) or glosses ->
+# recorded signs joined into one motion; words the lexicon lacks are fingerspelled by OpenSLI's
+# generated hand. `dir` is a lexicon built with scripts/build_lexicon.py (see README.md).
+# RESEARCH USE ONLY, NOT REDISTRIBUTABLE when the lexicon is built from WLASL (C-UDA: "academic
+# and computational use only"): keep it on this machine and do not deploy it publicly.
+[[synthesis]]
+language = "ase"
+engine = "lexicon"
+dir = "../../models/ase-wlasl-lexicon"
+# rest_hands = false                  # leave out the relaxed hands drawn on arms at rest (see README.md)
+
 # Korean text or glosses -> signing, from a lexicon of recorded signs (AI Hub 103; not redistributable).
 [[synthesis]]
 language = "kvk"

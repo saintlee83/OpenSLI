@@ -7,7 +7,8 @@ import type { Vec3 } from "../src/fingerspelling/hand.js";
 /**
  * Optional check against real recordings, which are not in this repository: set
  * OPENSLI_ASE_REF to a JSON file `{ "A": { hands: { RIGHT_HAND_LANDMARKS: { frames: [[[x,y,z]×21]…] } } }, … }`
- * in pixel coordinates (see docs/ASSETS.md for how to make one from a fingerspelling lexicon).
+ * with x and y in pixels and z, the depth, in the same unit (MediaPipe's z times the frame
+ * width; the matcher needs it). docs/ASSETS.md says which recordings the table was measured on.
  */
 const ref = process.env.OPENSLI_ASE_REF;
 const STATIC: Record<string, string> = { J: "I", Z: "Z" };

@@ -38,4 +38,8 @@ def load_synthesizer(cfg: SynthesisConfig) -> Synthesizer:
         from .text2sign import KslText2Sign
 
         return KslText2Sign(cfg)
-    raise UnknownEngine(f"synthesis engine {cfg.engine!r} (known: ksl-text2sign)")
+    if cfg.engine == "lexicon":
+        from .lexicon import LexiconSynthesizer
+
+        return LexiconSynthesizer(cfg)
+    raise UnknownEngine(f"synthesis engine {cfg.engine!r} (known: lexicon, ksl-text2sign)")

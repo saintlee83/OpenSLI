@@ -1,7 +1,7 @@
 import type { EngineInfo, SynthesisEngine, SynthesisRequest } from "../engine.js";
 import type { ClipToken, SignClip, SignFrame } from "../types.js";
-import { ASE_ALPHABET, ASE_MOTION } from "./ase.js";
-import { type Handshape, type Vec3, blendHandshapes, handLandmarks } from "./hand.js";
+import { ASE_ALPHABET, ASE_MOTION, ASE_TURN } from "./ase.js";
+import { type Handshape, type Orientation, type Vec3, blendHandshapes, handLandmarks } from "./hand.js";
 
 export interface FingerspellSynthesisOptions {
   fps: number;
@@ -52,10 +52,24 @@ function along(path: [number, number][], t: number): [number, number] {
   return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
 }
 
+/** `shape` turned a fraction `f` of the way through `turn` (a traced letter drawn by the wrist). */
+function turned(shape: Handshape, turn: Orientation, f: number): Handshape {
+  const o = shape.orientation ?? [0, 0, 0];
+  return { ...shape, orientation: [o[0] + turn[0] * f, o[1] + turn[1] * f, o[2] + turn[2] * f] };
+}
+
+export interface SynthesisAlphabet {
+  shapes: Record<string, Handshape>;
+  /** path of the hand for traced letters, in palm lengths */
+  motion: Record<string, [number, number][]>;
+  /** how far the hand turns over a traced letter's stroke */
+  turn?: Record<string, Orientation>;
+}
+
 /**
  * Text → fingerspelling as frames of the parametric hand. Every frame is generated: the letters
  * are handshapes from the alphabet table and the hand moves between them joint angle by joint
- * angle. No recorded motion is involved, so the output is redistributable — and synthetic.
+ * angle. No recorded motion is played back, so the output is redistributable — and synthetic.
  */
 export class FingerspellSynthesizer implements SynthesisEngine {
   readonly info: EngineInfo = {
@@ -69,10 +83,7 @@ export class FingerspellSynthesizer implements SynthesisEngine {
 
   constructor(
     options: Partial<FingerspellSynthesisOptions> = {},
-    private readonly alphabet: { shapes: Record<string, Handshape>; motion: Record<string, [number, number][]> } = {
-      shapes: ASE_ALPHABET,
-      motion: ASE_MOTION,
-    },
+    private readonly alphabet: SynthesisAlphabet = { shapes: ASE_ALPHABET, motion: ASE_MOTION, turn: ASE_TURN },
   ) {
     this.options = { ...DEFAULT_FINGERSPELL_SYNTHESIS, ...options };
   }
@@ -95,8 +106,9 @@ export class FingerspellSynthesizer implements SynthesisEngine {
       let slide = 0;
       word.forEach((letter, i) => {
         const shape = this.alphabet.shapes[letter]!;
-        // doubled letters are shown by sliding the hand sideways rather than re-forming it
-        slide = i > 0 && word[i - 1] === letter ? slide + o.doubleSlide : 0;
+        // doubled letters are shown by sliding the hand outward — toward the signer's dominant side,
+        // which for this right hand is the viewer's left — rather than re-forming it
+        slide = i > 0 && word[i - 1] === letter ? slide - o.doubleSlide : 0;
         const offset: [number, number] = [slide, 0];
         if (state.prev) {
           const from = state.prev;
@@ -112,13 +124,19 @@ export class FingerspellSynthesizer implements SynthesisEngine {
         const path = this.alphabet.motion[letter];
         if (path) {
           const n = steps(o.traceMs);
+          const turn = this.alphabet.turn?.[letter];
           let end = offset;
+          let last = shape;
+          // show the handshape before it moves, as a signer does
+          for (let k = 0; k < steps(o.holdMs * 0.5); k++) push(shape, offset);
           for (let k = 0; k <= n; k++) {
-            const p = along(path, ease(k / n));
+            const f = ease(k / n);
+            const p = along(path, f);
             end = [offset[0] + p[0], offset[1] + p[1]];
-            push(shape, end);
+            last = turn ? turned(shape, turn, f) : shape;
+            push(last, end);
           }
-          state.prev = { shape, offset: end };
+          state.prev = { shape: last, offset: end };
         } else {
           for (let k = 0; k < steps(o.holdMs); k++) push(shape, offset);
           state.prev = { shape, offset };

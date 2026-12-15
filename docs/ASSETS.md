@@ -12,11 +12,29 @@ What the engines here have been run with, and what each one's licence allows:
 | `wlasl_*` checkpoints | ASL isolated signs, 2,000 glosses | trained by the ksl-sign2text project on WLASL2000; some (`*cit*`) also on ASL Citizen | **Research only.** WLASL is C-UDA ("academic and computational use only"); ASL Citizen is under the Microsoft Research License (non-commercial research, no redistribution). Do not deploy or redistribute. |
 | KSL checkpoints (`release16_pb`, `rw_webcam_neg`, …) | KSL continuous recognition | trained on AI Hub dataset 103 「수어 영상」 | **Internal use only.** AI Hub forbids redistributing the data; whether derived weights may be published is unresolved. |
 | ksl-text2sign lexicon | KSL sign output | clips cut from AI Hub dataset 103 | **Not redistributable.** |
+| ASL lexicon for the `lexicon` engine | ASL sign output, 2,000 glosses | one clip per gloss cut from WLASL2000 pose clips by `server/scripts/build_lexicon.py` | **Research only, not redistributable** (WLASL: C-UDA, "academic and computational use only"; the clips are other people's signing). |
+| Fingerspelling handshape table | ASL fingerspelling in the page and on the server | this repository; measured on recordings ([below](#the-fingerspelling-alphabet-and-the-recordings-it-was-measured-on)) | Apache-2.0 |
 | MediaPipe Holistic | landmarks in the browser | Google | Apache-2.0; loaded from a CDN by default, or self-hosted |
 
 So today a public deployment can use the in-page ASL fingerspelling freely, and everything
-behind the server only for research or internal demonstration. Changing that needs models
-trained on data that permits it — see [ROADMAP.md](ROADMAP.md).
+behind the server only for research or internal demonstration. Changing that needs models and
+a lexicon made from data that permits it — see [ROADMAP.md](ROADMAP.md).
+
+## Building the ASL lexicon
+
+The `lexicon` synthesis engine joins recorded signs from a directory you build yourself
+([server/README.md](../server/README.md#the-lexicon-engine) has the format). From the WLASL pose
+clips and manifests of the `wlasl_poses` set:
+
+```bash
+python scripts/build_lexicon.py manifest.wlasl.train.jsonl manifest.wlasl.dev.jsonl manifest.wlasl.test.jsonl \
+    --root /data/tta/wlasl=$HOME/models/wlasl/data --out $HOME/models/ase-wlasl-lexicon --language ase \
+    --source "WLASL2000" --server http://127.0.0.1:8200
+```
+
+It keeps one clip per gloss, puts every clip on one body so that signs from different signers
+join, and cuts each to the sign itself. The result is a derivative of WLASL and stays out of
+this repository like the checkpoints.
 
 ## Getting the ASL checkpoints
 
@@ -54,9 +72,30 @@ the hands barely moved, or "no sign" scores higher. That is what an input method
 use, and it is why this number sits below the checkpoint's own 62.96%. Any option of
 ksl-sign2text's `Options` can be set per model in `models.local.toml` (for example `min_p = 0.05`).
 
-## Checking the fingerspelling alphabet against recordings
+## The fingerspelling alphabet and the recordings it was measured on
 
-`packages/core/test/ase-reference.eval.test.ts` compares the alphabet's handshapes with real
-hands when `OPENSLI_ASE_REF` points at a JSON file of hand landmarks per letter. The numbers in
-the README came from the 26 ASL letter clips bundled with the MIT-licensed
-`spoken-to-signed-translation` package (one signer), which are not copied here.
+The ASL handshape table (`packages/core/src/fingerspelling/ase.ts`) and the proportions of the
+model hand are numbers in this repository; the recordings they were measured on are not.
+
+- **What was measured.** MediaPipe hand landmarks of thirteen signers forming single letters:
+  the 26 letter clips bundled with the MIT-licensed `spoken-to-signed-translation` package (one
+  signer) and the 150 single-letter clips of WLASL2000 (twelve signers, 21 letters; it has no
+  C, L, X, Y or Z). For each letter the held part of every clip was put into the palm's own frame
+  and the model hand's joint angles were set to fit the signers' landmarks; the way each letter
+  is held is the signers' median. B, Q, X and Z were then set by hand.
+- **What is in the repository.** The resulting table: about twenty angles per letter. No
+  landmark, clip or model fitted to them.
+- **Licence note.** WLASL is published under C-UDA, which as we read it lets the results of
+  computation on the data be used and shared, and its authors add that the dataset is for
+  academic and computational use only. A table of how the letters of the manual alphabet are
+  formed is a small thing next to a model trained on the videos, and we believe it is fine to
+  publish. This has not been checked by a lawyer; if you would rather not rely on it, the earlier
+  table (authored from descriptions and one MIT-licensed signer) is in the history of `ase.ts`,
+  and reads worse.
+- **What the numbers mean.** Because the table was fitted to those signers, reading their clips
+  back (79% of letters) is not a held-out measurement. Leaving one signer out of the fitting and
+  reading that signer gives about 78% for the handshape matcher alone; the table before this
+  calibration scored 57% on the same clips. None of it is a person spelling words to a camera.
+
+`packages/core/test/ase-reference.eval.test.ts` still compares the alphabet with a file of hand
+landmarks per letter when `OPENSLI_ASE_REF` points at one.

@@ -70,6 +70,9 @@ export interface Transcript {
   tokens: SignToken[];
   /** the tokens as one string (glosses joined, fingerspelling as letters), or an engine's sentence */
   text: string;
+  /** set by a server asked to interpret: whether `text` is its sentence, and why not if it is not */
+  interpreted?: boolean;
+  interpretError?: string;
 }
 
 /** Sign output: frames to draw plus which token each stretch of frames belongs to. */

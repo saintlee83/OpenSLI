@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { insertText, resultsToFrame } from "../src/index.js";
+import { insertText, isTextTarget, resultsToFrame } from "../src/index.js";
 
 describe("insertText", () => {
   it("types at the caret, replacing the selection, and fires an input event", () => {
@@ -31,6 +31,92 @@ describe("insertText", () => {
     div.textContent = "note:";
     insertText(div, "OK");
     expect(div.textContent).toBe("note: OK");
+  });
+});
+
+describe("correcting what was inserted", () => {
+  it("replaces and removes the text it put into a field, leaving the rest alone", () => {
+    const field = document.createElement("textarea");
+    field.value = "meet me at the  tomorrow";
+    field.setSelectionRange(15, 15);
+    const inserted = insertText(field, "store")!;
+    expect(field.value).toBe("meet me at the store tomorrow");
+    expect(inserted.text).toBe("store");
+    expect(inserted.replace("shop")).toBe(true);
+    expect(field.value).toBe("meet me at the shop tomorrow");
+    expect(field.selectionStart).toBe(19);
+    expect(inserted.undo()).toBe(true);
+    expect(field.value).toBe("meet me at the  tomorrow");
+  });
+
+  it("keeps a word dropped in front of another word apart from it", () => {
+    const field = document.createElement("input");
+    field.value = "see you";
+    field.setSelectionRange(0, 0);
+    const inserted = insertText(field, "ANNA")!;
+    expect(field.value).toBe("ANNA see you");
+    expect(inserted.text).toBe("ANNA");
+    expect(inserted.replace("ANNE")).toBe(true);
+    expect(field.value).toBe("ANNE see you");
+    const before = document.createElement("input");
+    before.value = "Hi !";
+    before.setSelectionRange(3, 3);
+    insertText(before, "ANNA");
+    expect(before.value).toBe("Hi ANNA!");
+  });
+
+  it("takes the space it added out with the text", () => {
+    const field = document.createElement("input");
+    field.value = "hello";
+    field.setSelectionRange(5, 5);
+    const inserted = insertText(field, "world")!;
+    expect(field.value).toBe("hello world");
+    expect(inserted.undo()).toBe(true);
+    expect(field.value).toBe("hello");
+  });
+
+  it("refuses to touch a field that was edited there since", () => {
+    const field = document.createElement("input");
+    const inserted = insertText(field, "store")!;
+    field.value = "something else";
+    field.setSelectionRange(3, 3);
+    expect(inserted.replace("shop")).toBe(false);
+    expect(field.value).toBe("something else");
+  });
+
+  it("still finds its text after the user typed before it", () => {
+    const field = document.createElement("input");
+    field.value = "to the ";
+    field.setSelectionRange(7, 7);
+    const inserted = insertText(field, "store")!;
+    field.value = "go " + field.value;
+    field.setSelectionRange(field.value.length, field.value.length);
+    expect(inserted.replace("shop")).toBe(true);
+    expect(field.value).toBe("go to the shop");
+  });
+
+  it("types into an editor at the caret it had before focus left", () => {
+    const editor = document.createElement("div");
+    editor.contentEditable = "true";
+    editor.textContent = "Dear , thanks";
+    document.body.append(editor);
+    const range = document.createRange();
+    range.setStart(editor.firstChild!, 5);
+    range.collapse(true);
+    document.getSelection()!.removeAllRanges();
+    insertText(editor, "ANNA", { range });
+    expect(editor.textContent).toBe("Dear ANNA, thanks");
+    editor.remove();
+  });
+
+  it("knows what a person types text into", () => {
+    const make = (html: string) => Object.assign(document.createElement("div"), { innerHTML: html }).firstElementChild!;
+    expect(isTextTarget(make("<textarea></textarea>"))).toBe(true);
+    expect(isTextTarget(make('<input type="search">'))).toBe(true);
+    expect(isTextTarget(make('<input type="password">'))).toBe(false);
+    expect(isTextTarget(make('<input type="checkbox">'))).toBe(false);
+    expect(isTextTarget(make("<input readonly>"))).toBe(false);
+    expect(isTextTarget(make("<p>text</p>"))).toBe(false);
   });
 });
 

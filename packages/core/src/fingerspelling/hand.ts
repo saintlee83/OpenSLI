@@ -3,7 +3,8 @@
  *
  * One table of handshapes ({@link ./ase.ts}) drives both directions of the interface: the
  * synthesizer poses this hand to fingerspell, and the recognizer matches a camera hand against
- * the same poses. Nothing here is derived from recorded data.
+ * the same poses. The hand is a model, not a recording; its proportions are those of hands as
+ * MediaPipe reports them (see FINGERS below).
  *
  * Model space is right-handed and describes a RIGHT hand: x toward the thumb side, y along the
  * extended fingers, z out of the palm. In the neutral orientation the palm faces the viewer with
@@ -55,15 +56,32 @@ export function unit(a: Vec3): Vec3 {
   return n > 1e-9 ? scale(a, 1 / n) : [0, 0, 0];
 }
 
-/** Knuckle positions and bone lengths of the model hand (palm length = 1). */
+/**
+ * Knuckle positions and bone lengths of the model hand (palm length = 1). These are the
+ * proportions MediaPipe gives real hands — medians over many signers' landmarks, measured in the
+ * palm's own frame — rather than anatomical ones, because the recognizer compares this hand with
+ * MediaPipe's output. (MediaPipe draws the first finger bones about 15% shorter than anatomy.)
+ */
 const FINGERS: { base: Vec3; bones: [number, number, number] }[] = [
-  { base: [0.24, 0.92, 0], bones: [0.44, 0.27, 0.22] }, // index
-  { base: [0.0, 1.0, 0], bones: [0.5, 0.31, 0.23] }, // middle
-  { base: [-0.21, 0.93, 0], bones: [0.46, 0.29, 0.22] }, // ring
-  { base: [-0.4, 0.8, 0], bones: [0.35, 0.21, 0.2] }, // pinky
+  { base: [0.23, 1.0, 0.02], bones: [0.39, 0.25, 0.21] }, // index
+  { base: [0.0, 1.0, 0], bones: [0.43, 0.28, 0.23] }, // middle
+  { base: [-0.22, 0.91, 0], bones: [0.39, 0.26, 0.21] }, // ring
+  { base: [-0.43, 0.77, 0.02], bones: [0.3, 0.2, 0.17] }, // pinky
 ];
-const THUMB_BASE: Vec3 = [0.3, 0.22, 0.05];
-const THUMB_BONES: [number, number, number] = [0.42, 0.34, 0.28];
+const THUMB_BASE: Vec3 = [0.26, 0.25, 0.12];
+const THUMB_BONES: [number, number, number] = [0.44, 0.33, 0.27];
+/**
+ * Lengths of the hand that do not change with its pose, as landmark paths and their length in
+ * palm lengths: the palm, the knuckle line, the thumb and the four fingers. Whichever of them the
+ * camera sees least foreshortened tells how large a hand is (classify.ts).
+ */
+export const HAND_CHAINS: readonly { path: readonly number[]; length: number }[] = [
+  { path: [0, 9], length: norm(FINGERS[1]!.base) },
+  { path: [5, 17], length: norm(sub(FINGERS[0]!.base, FINGERS[3]!.base)) },
+  { path: [1, 2, 3, 4], length: THUMB_BONES[0] + THUMB_BONES[1] + THUMB_BONES[2] },
+  ...FINGERS.map((f, i) => ({ path: [5 + 4 * i, 6 + 4 * i, 7 + 4 * i, 8 + 4 * i], length: f.bones[0] + f.bones[1] + f.bones[2] })),
+];
+
 /** the direction a curling thumb heads for: across the palm, slightly in front of it */
 const THUMB_CURL: Vec3 = unit([-1, 0.1, 0.25]);
 const Z: Vec3 = [0, 0, 1];

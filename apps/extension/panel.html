@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OpenSLI</title>
+    <link rel="stylesheet" href="/src/panel.css" />
+  </head>
+  <body>
+    <main id="app">
+      <header>
+        <h1>OpenSLI</h1>
+        <p id="target" role="status">Click a text field on the page, then sign.</p>
+      </header>
+
+      <sli-input id="sign-in" continuous></sli-input>
+      <p id="notice" role="status" hidden></p>
+      <button type="button" id="grant" hidden>Allow the camera</button>
+
+      <section id="out" hidden aria-labelledby="out-title">
+        <h2 id="out-title">Signing</h2>
+        <sli-output id="sign-out"></sli-output>
+        <p id="out-text"></p>
+      </section>
+
+      <details id="settings">
+        <summary>Settings</summary>
+        <label>Sign language
+          <select id="language">
+            <option value="ase">American Sign Language</option>
+            <option value="kvk">한국수어 (Korean Sign Language)</option>
+          </select>
+        </label>
+        <label>OpenSLI server <small>(for whole signs; leave empty to fingerspell only)</small>
+          <input id="server" type="url" placeholder="http://127.0.0.1:8200" autocomplete="off" spellcheck="false" />
+        </label>
+        <p id="server-status" role="status"></p>
+        <label class="check"><input type="checkbox" id="interpret" /> Turn glosses into a sentence</label>
+        <label class="check"><input type="checkbox" id="continuous" /> Keep listening after each utterance</label>
+        <p class="hint">Signing is turned into landmarks here in the browser. Video never leaves this device; with a server, landmarks are sent to it.</p>
+      </details>
+    </main>
+
+    <main id="grant-page" hidden>
+      <h1>OpenSLI</h1>
+      <p id="grant-status">Allow the camera for OpenSLI in the prompt at the top of this window.</p>
+    </main>
+    <script type="module" src="/src/panel.ts"></script>
+  </body>
+</html>

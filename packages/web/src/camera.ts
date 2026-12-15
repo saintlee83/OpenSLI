@@ -7,7 +7,7 @@ export interface HolisticCameraOptions {
   /**
    * Where the Holistic model files (.wasm, .tflite, .binarypb, .data) are served from. The
    * default loads them from the jsDelivr CDN; to keep every request on your own origin, copy
-   * `node_modules/@mediapipe/holistic/` there and return its URL (docs/WEB.md).
+   * `node_modules/@mediapipe/holistic/` there and return its URL.
    */
   locateFile?: (file: string) => string;
   /** 0 fast, 1 balanced (default; what the recognition models were trained on), 2 accurate */
@@ -83,6 +83,7 @@ export class HolisticCamera implements FrameSource {
   private pendingTime = 0;
   private cancelLoop: (() => void) | null = null;
   private starting: Promise<void> | null = null;
+  private stopRequested = false;
 
   constructor(private readonly options: HolisticCameraOptions = {}) {
     this.video = options.videoElement ?? document.createElement("video");
@@ -101,6 +102,7 @@ export class HolisticCamera implements FrameSource {
 
   start(): Promise<void> {
     if (this.running) return Promise.resolve();
+    this.stopRequested = false;
     this.starting ??= this.open().finally(() => (this.starting = null));
     return this.starting;
   }
@@ -110,26 +112,38 @@ export class HolisticCamera implements FrameSource {
     if (!navigator.mediaDevices?.getUserMedia) {
       throw new Error("This page cannot use the camera (it needs HTTPS or localhost).");
     }
-    const [stream, holistic] = await Promise.all([
-      navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: {
-          width: { ideal: v.width ?? 1280 },
-          height: { ideal: v.height ?? 720 },
-          frameRate: { ideal: 30 },
-          ...(v.deviceId ? { deviceId: { exact: v.deviceId } } : { facingMode: v.facingMode ?? "user" }),
-        },
-      }),
-      this.holistic ? Promise.resolve(this.holistic) : this.createHolistic(),
-    ]).catch((e) => {
-      // if only one of the two failed, do not leave the camera on
-      this.stream?.getTracks().forEach((t) => t.stop());
-      throw e;
+    const camera = navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: {
+        width: { ideal: v.width ?? 1280 },
+        height: { ideal: v.height ?? 720 },
+        frameRate: { ideal: 30 },
+        ...(v.deviceId ? { deviceId: { exact: v.deviceId } } : { facingMode: v.facingMode ?? "user" }),
+      },
     });
+    let stream: MediaStream;
+    try {
+      const [s, holistic] = await Promise.all([camera, this.holistic ? Promise.resolve(this.holistic) : this.createHolistic()]);
+      stream = s;
+      this.holistic = holistic;
+    } catch (e) {
+      // the model failed to load but the camera may have opened: do not leave it on
+      camera.then((s) => s.getTracks().forEach((t) => t.stop())).catch(() => {});
+      throw e;
+    }
+    if (this.stopRequested) {
+      // stopped while the camera was opening
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
     this.stream = stream;
-    this.holistic = holistic;
     this.video.srcObject = stream;
-    await this.video.play();
+    try {
+      await this.video.play();
+    } catch (e) {
+      this.stop();
+      throw e;
+    }
     this.width = this.video.videoWidth || this.width;
     this.height = this.video.videoHeight || this.height;
     this.running = true;
@@ -192,6 +206,7 @@ export class HolisticCamera implements FrameSource {
 
   /** Turn the camera off. The loaded model is kept, so starting again is quick. */
   stop(): void {
+    this.stopRequested = true;
     this.running = false;
     this.cancelLoop?.();
     this.cancelLoop = null;
@@ -206,5 +221,6 @@ export class HolisticCamera implements FrameSource {
     this.listeners.clear();
     await this.holistic?.close().catch(() => {});
     this.holistic = null;
+    this.video.remove();
   }
 }

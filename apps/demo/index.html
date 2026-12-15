@@ -24,9 +24,10 @@
     <main>
       <section aria-labelledby="in-title">
         <h2 id="in-title">Sign in</h2>
-        <p class="hint">Signing is read on this device as landmarks; video is never uploaded.</p>
+        <p class="hint">Signing is read on this device as landmarks; video is never uploaded. Sign, then lower your hands: the text goes in at the caret, and you can pick another reading or undo it below the camera.</p>
         <fieldset>
           <legend>Read as</legend>
+          <label><input type="radio" name="in-engine" value="auto" /> Auto <small>(signs by the server, spelling in the page)</small></label>
           <label><input type="radio" name="in-engine" value="fingerspell" checked /> Fingerspelling <small>(in the page)</small></label>
           <label><input type="radio" name="in-engine" value="word" /> One sign <small>(server)</small></label>
           <label><input type="radio" name="in-engine" value="continuous" /> Signs in sequence <small>(server)</small></label>
@@ -37,6 +38,9 @@
         <label class="field">Any text field
           <textarea id="field" rows="4" placeholder="What you sign is typed here."></textarea>
         </label>
+        <div class="field">Or a rich-text editor
+          <div id="editor" class="editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Rich-text editor"></div>
+        </div>
         <details>
           <summary>What the recognizer read</summary>
           <ol id="tokens"></ol>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  CompositeRecognizer,
   Endpointer,
   FingerspellRecognizer,
   FingerspellSynthesizer,
@@ -80,15 +81,36 @@ function countingEngine(): RecognitionEngine & { utterances: number[] } {
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
 describe("Endpointer", () => {
-  it("starts on movement in the signing space and ends after the hands rest", () => {
+  it("starts on movement in the signing space and ends soon after the hands drop out of it", () => {
     const ep = new Endpointer({}, 1);
     const events = script([["rest", 500], ["sign", 1500], ["rest", 2000]]).map((f) => [f.t, ep.feed(f)] as const).filter(([, e]) => e);
     expect(events.map(([, e]) => e)).toEqual(["start", "end"]);
     expect(events[0]![0]).toBeGreaterThan(490);
     expect(events[0]![0]).toBeLessThan(800);
+    // the hands are seen resting below the signing space from ~2000 ms: 800 ms of that ends it
+    expect(events[1]![0]).toBeGreaterThan(2700);
+    expect(events[1]![0]).toBeLessThan(3000);
+  });
+
+  it("waits the full time when the hands stop inside the signing space, or are merely lost by the tracker", () => {
+    const held = new Endpointer({}, 1);
+    const ends = script([["rest", 500], ["sign", 1500], ["hold", 2500]]).map((f) => [f.t, held.feed(f)] as const).filter(([, e]) => e === "end");
     // 500 ms to become a candidate + 1000 ms hold after the last movement at ~2000 ms
-    expect(events[1]![0]).toBeGreaterThan(3400);
-    expect(events[1]![0]).toBeLessThan(3700);
+    expect(ends[0]![0]).toBeGreaterThan(3400);
+    expect(ends[0]![0]).toBeLessThan(3700);
+    const lost = new Endpointer({}, 1);
+    const frames = script([["rest", 300], ["sign", 1200], ["hold", 1000], ["sign", 600]]).map((f, i) =>
+      i >= 45 && i < 75 ? { t: f.t, pose: f.pose } : f, // no hand detected for a second, in the middle of the picture
+    );
+    expect(frames.map((f) => lost.feed(f)).filter(Boolean)).toEqual(["start"]);
+  });
+
+  it("works from a hand alone when no body is in view", () => {
+    const ep = new Endpointer({}, 1);
+    const frames = script([["hold", 400], ["sign", 900], ["hold", 2200]]).map((f) => ({ t: f.t, rightHand: f.rightHand }));
+    const events = frames.map((f) => [f.t, ep.feed(f)] as const).filter(([, e]) => e);
+    expect(events.map(([, e]) => e)).toEqual(["start", "end"]);
+    expect(events[0]![0]).toBeGreaterThan(390);
   });
 
   it("does not end while waiting to begin, and a short pause does not end the utterance", () => {
@@ -123,7 +145,7 @@ describe("SignRecognition", () => {
     expect(source.stopped).toBe(true);
     expect(rec.listening).toBe(false);
     // pre-roll: the engine also got frames from just before the first movement
-    expect(engine.utterances[0]).toBeGreaterThan(Math.round((1200 + 1500) / (1000 / 30)));
+    expect(engine.utterances[0]).toBeGreaterThan(Math.round((1200 + 800) / (1000 / 30)));
   });
 
   it("keeps listening in continuous mode until stopped", async () => {
@@ -158,7 +180,65 @@ describe("SignRecognition", () => {
     await rec.start();
     source.play();
     await settle();
-    expect(seen).toEqual(["O", "O K", "OK."]);
+    expect(seen).toEqual(["O", "OK", "OK."]);
+  });
+
+  it("does not deliver a reading that outlived an abort into the next run", async () => {
+    let release: (() => void) | null = null;
+    const slow: RecognitionEngine = {
+      info: { id: "slow", languages: ["ase"], kinds: ["sign"], latency: "utterance", needs: ["hands"] },
+      open: (o) => ({
+        push: () => {},
+        finish: () => new Promise((resolve) => (release = () => resolve({ language: o.language, tokens: [{ gloss: "LATE", kind: "sign", confidence: 1 }], text: "LATE" }))),
+        cancel: () => {},
+      }),
+    };
+    const source = new ScriptSource(script([["rest", 300], ["sign", 900], ["rest", 1500]]));
+    const rec = new SignRecognition({ source, engine: slow, lang: "ase", continuous: true });
+    const seen: string[] = [];
+    rec.on("result", (r) => seen.push(r.transcript.text));
+    await rec.start();
+    source.play();
+    rec.abort();
+    await rec.start();
+    release!();
+    await settle();
+    expect(seen).toEqual([]);
+    expect(rec.listening).toBe(true);
+  });
+});
+
+describe("CompositeRecognizer", () => {
+  const withBody = (frames: SignFrame[]) => frames.map((f) => ({ ...f, pose: body() }));
+
+  it("reads a spelled utterance in the page and never asks the sign engine", async () => {
+    const clip = await new FingerspellSynthesizer().synthesize({ language: "ase", text: "ANNA" });
+    const last = clip.frames.at(-1)!.t;
+    const frames = [...withBody(clip.frames), ...script([["rest", 1500]]).map((f) => ({ ...f, t: last + 33 + f.t }))];
+    const signs = countingEngine();
+    const source = new ScriptSource(frames);
+    const rec = new SignRecognition({ source, engine: new CompositeRecognizer(new FingerspellRecognizer(), signs), lang: "ase" });
+    const seen: string[] = [];
+    rec.on("result", (r) => seen.push(`${r.transcript.text}${r.isFinal ? "." : ""}`));
+    await rec.start();
+    source.play();
+    await settle();
+    expect(seen.at(-1)).toBe("ANNA.");
+    expect(seen.slice(0, -1).every((s) => "ANNA".startsWith(s))).toBe(true);
+    expect(signs.utterances).toEqual([]);
+  });
+
+  it("hands an utterance that is not spelling to the sign engine", async () => {
+    const signs = countingEngine();
+    const source = new ScriptSource(script([["rest", 400], ["sign", 1400], ["rest", 1500]]));
+    const rec = new SignRecognition({ source, engine: new CompositeRecognizer(new FingerspellRecognizer(), signs), lang: "ase" });
+    const seen: string[] = [];
+    rec.on("result", (r) => seen.push(`${r.transcript.text}${r.isFinal ? "." : ""}`));
+    await rec.start();
+    source.play();
+    await settle();
+    expect(seen).toEqual(["SIGN1."]);
+    expect(signs.utterances).toHaveLength(1);
   });
 });
 

@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "OpenSLI — sign to type",
+  "version": "0.1.0",
+  "description": "Type into any text field by signing, and have selected text signed back. ASL fingerspelling works on its own; signs need an OpenSLI server.",
+  "minimum_chrome_version": "116",
+  "permissions": ["sidePanel", "storage", "contextMenus"],
+  "action": { "default_title": "OpenSLI: sign to type" },
+  "side_panel": { "default_path": "panel.html" },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "content_scripts": [{ "matches": ["<all_urls>"], "js": ["content.js"], "all_frames": true, "run_at": "document_idle" }],
+  "content_security_policy": { "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'" }
+}

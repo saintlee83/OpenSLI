@@ -24,7 +24,8 @@ One moment of signing as MediaPipe Holistic landmarks.
   spaced: a server resamples them to 30 fps by these times, so send the camera's real capture
   time, not the time the frame was processed.
 - `x` and `y` are normalized to the camera frame, origin top-left. `z` is optional on hands and
-  face.
+  face: engines in the page use the hands' depth (the fingerspelling recognizer needs it), while
+  frames sent to a server are packed without it.
 - A part that was not detected is left out.
 - `leftHand` and `rightHand` are the signer's own left and right.
 
@@ -52,7 +53,9 @@ One sign, or one fingerspelled word.
 ```
 
 A gloss is a label for a sign in a written language, not a translation of it. `kind` is `sign`
-or `fingerspell`. Times are measured from the first frame of the utterance.
+or `fingerspell`. Times are measured from the first frame of the utterance. `alternatives` are
+the other things this token could have been, best first, for the user to choose from: other
+glosses for a sign, other whole words for a fingerspelled one.
 
 ### Transcript
 
@@ -60,7 +63,8 @@ or `fingerspell`. Times are measured from the first frame of the utterance.
 { "language": "ase", "tokens": ["…"], "text": "store go" }
 ```
 
-`text` is the glosses joined by spaces, unless the reading was interpreted (below).
+`text` is the glosses joined by spaces, unless the reading was interpreted (below), in which case
+the transcript also carries `"interpreted": true`.
 
 ### Clip
 

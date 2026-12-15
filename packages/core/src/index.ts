@@ -4,6 +4,8 @@ export * from "./endpointer.js";
 export * from "./recognition.js";
 export * from "./synthesis.js";
 export * from "./remote.js";
+export * from "./composite.js";
+export * from "./replay.js";
 export * from "./fingerspelling/hand.js";
 export * from "./fingerspelling/ase.js";
 export * from "./fingerspelling/classify.js";
