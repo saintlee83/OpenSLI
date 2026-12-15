@@ -146,6 +146,9 @@ def create_app(
             raise HTTPException(413, "text: at most 500 characters")
         if glosses is not None and len(glosses) > 64:
             raise HTTPException(413, "glosses: at most 64")
+        if glosses is not None and sum(map(len, glosses)) > 500:
+            # an unknown gloss is spelled letter by letter, so its length is what costs
+            raise HTTPException(413, "glosses: at most 500 characters in all")
         try:
             clip = await asyncio.to_thread(synthesizers[language].synthesize, text, glosses)
         except ValueError as e:

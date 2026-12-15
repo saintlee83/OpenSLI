@@ -146,6 +146,7 @@ export class SignSynthesis {
       if (!this.current) void this.next(); // the callback may have started the next one already
     };
     utterance.onstart?.();
+    if (this.current !== cur) return; // the start callback cancelled it
     if (clip.frames.length === 0) return finish();
     renderer.prepare?.(clip);
     let t0: number | null = null;
@@ -170,8 +171,11 @@ export class SignSynthesis {
       renderer.render(clip.frames[i]!, clip);
       const ti = clip.tokens.findIndex((t) => i >= t.startFrame && i < t.endFrame);
       if (ti >= 0 && ti !== tokenIndex) {
+        // a late frame can jump over a whole token: report each one passed, in order
+        for (let k = ti > tokenIndex ? tokenIndex + 1 : ti; k <= ti && this.current === cur; k++) {
+          utterance.onboundary?.(clip.tokens[k]!, k);
+        }
         tokenIndex = ti;
-        utterance.onboundary?.(clip.tokens[ti]!, ti);
       }
     });
   }

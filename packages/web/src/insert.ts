@@ -157,8 +157,13 @@ function insertIntoEditable(target: HTMLElement, text: string, saved?: Range | n
   /** type `next` over the current selection, through the editor if it will take it */
   const type = (next: string): void => {
     const before = target.textContent ?? "";
+    const selected = doc.getSelection()?.toString() ?? "";
     // editors (ProseMirror, Lexical, Slate, Draft) handle the editing command as they do typing
-    if (exec(target, next ? "insertText" : "delete", next) && (target.textContent ?? "") !== before) return;
+    if (exec(target, next ? "insertText" : "delete", next)) {
+      const changed = (target.textContent ?? "") !== before;
+      // typing the selected text over itself changes nothing but collapses the selection
+      if (changed || (selected === next && doc.getSelection()?.isCollapsed)) return;
+    }
     const sel = doc.getSelection();
     if (!sel || sel.rangeCount === 0) return;
     const r = sel.getRangeAt(0);

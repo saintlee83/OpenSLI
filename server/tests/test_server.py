@@ -179,6 +179,7 @@ def test_synthesize_text_or_glosses():
     assert c.post("/v1/synthesize", json={"language": "kvk"}).status_code == 400
     assert c.post("/v1/synthesize", json={"language": "ase", "text": "hi"}).status_code == 404
     assert c.post("/v1/synthesize", json={"language": "kvk", "text": "가" * 501}).status_code == 413
+    assert c.post("/v1/synthesize", json={"language": "kvk", "glosses": ["가" * 501]}).status_code == 413
 
 
 def test_interpret_needs_a_language_model():
