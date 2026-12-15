@@ -14,6 +14,9 @@ const SESSION_KEY = "field";
 // a service worker is stopped when idle; what it knows is kept in session storage
 const getField = async (): Promise<Field | null> => ((await chrome.storage.session.get(SESSION_KEY))[SESSION_KEY] as Field | undefined) ?? null;
 const setField = (field: Field) => chrome.storage.session.set({ [SESSION_KEY]: field });
+/** where the last result was typed: corrections and undo go there, wherever the user is now */
+const INSERTED_KEY = "inserted";
+const getInserted = async (): Promise<Field | null> => ((await chrome.storage.session.get(INSERTED_KEY))[INSERTED_KEY] as Field | undefined) ?? null;
 
 chrome.runtime.onInstalled.addListener(() => {
   void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
@@ -55,14 +58,26 @@ chrome.runtime.onMessage.addListener((message: FieldFocused | PanelRequest, send
     return true; // answered asynchronously
   }
   if (message.type === "opensli:field-command") {
-    void (async (): Promise<FieldResult> => {
-      const [field, target] = await Promise.all([getField(), currentTarget(panelIsTab)]);
-      if (!field || !target) return { ok: false, reason: "Click a text field on the page first." };
+    const { command } = message;
+    const send = async (field: Field): Promise<FieldResult> => {
       try {
-        return (await chrome.tabs.sendMessage(field.tabId, message.command, { frameId: field.frameId })) as FieldResult;
+        return (await chrome.tabs.sendMessage(field.tabId, command, { frameId: field.frameId })) as FieldResult;
       } catch {
         return { ok: false, reason: "That page cannot be typed into (reload it if it was open before the extension was installed)." };
       }
+    };
+    void (async (): Promise<FieldResult> => {
+      if (command.type !== "opensli:insert") {
+        // the panel only ever corrects its last result, so this goes where that one went
+        const inserted = await getInserted();
+        return inserted ? send(inserted) : { ok: false, reason: "That result was not typed anywhere." };
+      }
+      const [field, target] = await Promise.all([getField(), currentTarget(panelIsTab)]);
+      const result: FieldResult = field && target ? await send(field) : { ok: false, reason: "Click a text field on the page first." };
+      // a result that went nowhere must not let its correction reach an older one
+      if (result.ok && field) await chrome.storage.session.set({ [INSERTED_KEY]: field });
+      else await chrome.storage.session.remove(INSERTED_KEY);
+      return result;
     })().then(respond);
     return true;
   }

@@ -78,12 +78,16 @@ async function main(): Promise<void> {
     }
   }
 
+  let connection = 0;
   async function connect(): Promise<void> {
+    const mine = ++connection;
     server = null;
     const base = settings.server.replace(/\/$/, "");
     if (base) {
       serverStatus.textContent = "Connecting…";
-      server = await fetchServerInfo({ baseUrl: base }).catch(() => null);
+      const info = await fetchServerInfo({ baseUrl: base }).catch(() => null);
+      if (mine !== connection) return; // the setting changed while this was on its way
+      server = info;
     }
     apply();
   }
