@@ -1,0 +1,13 @@
+{
+  "name": "@opensli/demo",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": { "@opensli/core": "workspace:*", "@opensli/web": "workspace:*", "@mediapipe/holistic": "0.5.1675471629" },
+  "devDependencies": { "vite": "^6.0.0" }
+}

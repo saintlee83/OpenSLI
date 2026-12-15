@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OpenSLI demo</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>OpenSLI</h1>
+      <p>Sign language as an input and output method, next to the keyboard and the speaker.</p>
+      <div class="controls">
+        <label>Language
+          <select id="lang">
+            <option value="ase">American Sign Language</option>
+            <option value="kvk">한국수어 (Korean Sign Language)</option>
+          </select>
+        </label>
+        <span id="server-status" role="status"></span>
+      </div>
+    </header>
+
+    <main>
+      <section aria-labelledby="in-title">
+        <h2 id="in-title">Sign in</h2>
+        <p class="hint">Signing is read on this device as landmarks; video is never uploaded. Sign, then lower your hands: the text goes in at the caret, and you can pick another reading or undo it below the camera.</p>
+        <fieldset>
+          <legend>Read as</legend>
+          <label><input type="radio" name="in-engine" value="auto" /> Auto <small>(signs by the server, spelling in the page)</small></label>
+          <label><input type="radio" name="in-engine" value="fingerspell" checked /> Fingerspelling <small>(in the page)</small></label>
+          <label><input type="radio" name="in-engine" value="word" /> One sign <small>(server)</small></label>
+          <label><input type="radio" name="in-engine" value="continuous" /> Signs in sequence <small>(server)</small></label>
+          <label><input type="checkbox" id="interpret" /> Turn glosses into a sentence</label>
+          <label><input type="checkbox" id="continuous" /> Keep listening</label>
+        </fieldset>
+        <sli-input id="sign-in" for="field"></sli-input>
+        <label class="field">Any text field
+          <textarea id="field" rows="4" placeholder="What you sign is typed here."></textarea>
+        </label>
+        <div class="field">Or a rich-text editor
+          <div id="editor" class="editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Rich-text editor"></div>
+        </div>
+        <details>
+          <summary>What the recognizer read</summary>
+          <ol id="tokens"></ol>
+        </details>
+      </section>
+
+      <section aria-labelledby="out-title">
+        <h2 id="out-title">Sign out</h2>
+        <p class="hint" id="out-hint"></p>
+        <sli-output id="sign-out"></sli-output>
+        <form id="say">
+          <label class="field">Text to sign
+            <input id="say-text" autocomplete="off" />
+          </label>
+          <div class="row">
+            <button type="submit">Sign it</button>
+            <button type="button" id="say-field">Sign the field on the left</button>
+          </div>
+        </form>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

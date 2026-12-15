@@ -1,0 +1,34 @@
+[project]
+name = "opensli-server"
+version = "0.1.0"
+description = "OpenSLI engine server: sign recognition and synthesis models behind the OpenSLI protocol"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+dependencies = [
+  "fastapi>=0.110",
+  "uvicorn>=0.29",
+  "numpy>=1.24",
+  "tomli>=2.0; python_version < '3.11'",
+]
+
+[project.optional-dependencies]
+# glosses -> sentence (POST /v1/interpret, and recognize with interpret=true)
+llm = ["anthropic>=0.80"]
+dev = ["pytest>=7", "httpx>=0.27"]
+
+[project.scripts]
+opensli-server = "opensli_server.__main__:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["opensli_server*"]
+
+[tool.setuptools.package-data]
+opensli_server = ["data/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

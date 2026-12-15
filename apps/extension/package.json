@@ -1,0 +1,13 @@
+{
+  "name": "@opensli/extension",
+  "private": true,
+  "version": "0.1.0",
+  "description": "OpenSLI browser extension: sign into any text field, and have selected text signed back",
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build && vite build --config vite.content.config.ts && node scripts/copy-mediapipe.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": { "@opensli/core": "workspace:*", "@opensli/web": "workspace:*", "@mediapipe/holistic": "0.5.1675471629" },
+  "devDependencies": { "@types/chrome": "^0.0.300", "vite": "^6.0.0" }
+}

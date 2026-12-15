@@ -1,0 +1,14 @@
+{
+ "language": "ase",
+ "about": "English words on their way to ASL signs, for the lexicon engine's word-for-word mapping. `skip`: words English grammar needs and ASL has no sign for (articles, forms of `be`, auxiliary `do`); they are left out instead of fingerspelled. `same`: words signed like another entry. Both apply to `text` only, never to `glosses`.",
+ "inflection": "english",
+ "skip": ["a", "an", "the", "am", "is", "are", "was", "were", "be", "been", "being", "do", "does", "did"],
+ "same": {
+  "i": "me",
+  "thanks": "thank you",
+  "thank": "thank you",
+  "hi": "hello",
+  "0": "zero", "1": "one", "2": "two", "3": "three", "4": "four", "5": "five",
+  "6": "six", "7": "seven", "8": "eight", "9": "nine", "10": "ten"
+ }
+}

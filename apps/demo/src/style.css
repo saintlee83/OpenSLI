@@ -1,0 +1,38 @@
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff; --fg: #0f172a; --muted: #64748b; --border: #cbd5e1; --panel: #f8fafc; --accent: #2563eb;
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0b1120; --fg: #e2e8f0; --muted: #94a3b8; --border: #334155; --panel: #111a2e; --accent: #60a5fa; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); }
+header, main { max-width: 1040px; margin: 0 auto; padding: 16px; }
+h1 { margin: 8px 0 0; font-size: 1.6rem; }
+h2 { margin: 0 0 4px; font-size: 1.15rem; }
+header p { margin: 4px 0 12px; color: var(--muted); }
+.controls { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; }
+#server-status { color: var(--muted); font-size: .9rem; }
+main { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; }
+section { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px; min-width: 0; }
+.hint { margin: 0 0 12px; color: var(--muted); font-size: .9rem; }
+fieldset { border: 0; padding: 0; margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+legend { padding: 0; margin-bottom: 4px; font-weight: 600; font-size: .9rem; }
+small { color: var(--muted); }
+label:has(:disabled) { color: var(--muted); }
+sli-input, sli-output { display: block; width: 100%; max-width: 440px; }
+sli-output { --sli-surface: color-mix(in srgb, var(--panel) 60%, var(--border)); }
+.field { display: grid; gap: 4px; margin-top: 12px; font-weight: 600; font-size: .9rem; }
+textarea, input:not([type]), select { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; width: 100%; }
+select { width: auto; margin-left: 6px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+button { font: inherit; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent); color: var(--bg); cursor: pointer; }
+button[type="button"] { background: transparent; color: var(--accent); }
+:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: 2px; }
+details { margin-top: 12px; font-size: .9rem; }
+#tokens { margin: 8px 0 0; padding-left: 20px; }
+#tokens li { margin-bottom: 2px; }
+#tokens .alt { color: var(--muted); }
+.editor { font-weight: 400; font-size: 1rem; min-height: 4.5em; color: inherit; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+.editor:empty::before { content: "Click here to type into this one instead."; color: var(--muted); }

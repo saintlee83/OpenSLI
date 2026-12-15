@@ -1,0 +1,169 @@
+import { fetchServerInfo, type ServerInfo, type SignRecognitionResult, type Transcript } from "@opensli/core";
+import { defineElements } from "@opensli/web";
+import { DEFAULT_SETTINGS, type FieldCommand, type FieldResult, type PanelRequest, type Settings, type SignThis, type Target } from "./messages.js";
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+if (new URLSearchParams(location.search).has("grant")) {
+  // Chrome does not show the camera prompt inside a side panel; this page, opened as a tab, asks once
+  $("app").hidden = true;
+  $("grant-page").hidden = false;
+  const status = $("grant-status");
+  navigator.mediaDevices
+    .getUserMedia({ video: true })
+    .then((stream) => {
+      stream.getTracks().forEach((t) => t.stop());
+      status.textContent = "The camera is allowed. Close this tab and press “Start signing” in the side panel.";
+    })
+    .catch(() => {
+      status.textContent = "The camera was not allowed. Use the camera icon in the address bar to allow it, then reload this tab.";
+    });
+} else {
+  defineElements();
+  void main();
+}
+
+async function main(): Promise<void> {
+  const signIn = $("sign-in") as HTMLElementTagNameMap["sli-input"];
+  const signOut = $("sign-out") as HTMLElementTagNameMap["sli-output"];
+  const targetLine = $("target");
+  const notice = $("notice");
+  const grant = $<HTMLButtonElement>("grant");
+  const language = $<HTMLSelectElement>("language");
+  const serverField = $<HTMLInputElement>("server");
+  const serverStatus = $("server-status");
+  const interpret = $<HTMLInputElement>("interpret");
+  const continuous = $<HTMLInputElement>("continuous");
+
+  // the landmark model ships inside the extension
+  signIn.cameraOptions = { locateFile: (file) => chrome.runtime.getURL(`mediapipe/${file}`) };
+
+  const settings: Settings = { ...DEFAULT_SETTINGS, ...((await chrome.storage.local.get("settings")).settings as Partial<Settings> | undefined) };
+  let server: ServerInfo | null = null;
+
+  const say = (text: string) => {
+    notice.textContent = text;
+    notice.hidden = !text;
+  };
+
+  /** Reflect the settings (and what the server can do) onto the two elements. */
+  function apply(): void {
+    const lang = settings.language;
+    const base = settings.server.replace(/\/$/, "");
+    const recognizes = server?.recognition.some((r) => r.language === lang) ?? false;
+    const synthesizes = server?.synthesis.some((s) => s.language === lang) ?? false;
+    for (const el of [signIn, signOut]) el.setAttribute("lang", lang);
+    signIn.toggleAttribute("continuous", settings.continuous);
+    signIn.toggleAttribute("interpret", settings.interpret && !!server?.interpretation && recognizes);
+    interpret.disabled = !server?.interpretation || !recognizes;
+    if (recognizes) {
+      signIn.setAttribute("engine", "auto");
+      signIn.setAttribute("server", base);
+    } else {
+      signIn.setAttribute("engine", "fingerspell");
+      signIn.removeAttribute("server");
+    }
+    if (synthesizes) {
+      signOut.setAttribute("engine", "remote");
+      signOut.setAttribute("server", base);
+    } else {
+      signOut.setAttribute("engine", "fingerspell");
+      signOut.removeAttribute("server");
+    }
+    if (!base) serverStatus.textContent = lang === "ase" ? "No server: fingerspelling only." : "This language needs an OpenSLI server.";
+    else if (!server) serverStatus.textContent = "Could not reach that server.";
+    else {
+      const parts = [recognizes ? "reads signs" : "", synthesizes ? "signs back" : "", server.interpretation ? "writes sentences" : ""].filter(Boolean);
+      serverStatus.textContent = parts.length ? `Connected: ${parts.join(", ")}.` : "Connected, but it has no engine for this language.";
+    }
+  }
+
+  let connection = 0;
+  async function connect(): Promise<void> {
+    const mine = ++connection;
+    server = null;
+    const base = settings.server.replace(/\/$/, "");
+    if (base) {
+      serverStatus.textContent = "Connecting…";
+      const info = await fetchServerInfo({ baseUrl: base }).catch(() => null);
+      if (mine !== connection) return; // the setting changed while this was on its way
+      server = info;
+    }
+    apply();
+  }
+
+  language.value = settings.language;
+  serverField.value = settings.server;
+  interpret.checked = settings.interpret;
+  continuous.checked = settings.continuous;
+  const save = async (reconnect: boolean) => {
+    settings.language = language.value;
+    settings.server = serverField.value.trim();
+    settings.interpret = interpret.checked;
+    settings.continuous = continuous.checked;
+    await chrome.storage.local.set({ settings });
+    if (reconnect) await connect();
+    else apply();
+  };
+  language.addEventListener("change", () => void save(false));
+  serverField.addEventListener("change", () => void save(true));
+  interpret.addEventListener("change", () => void save(false));
+  continuous.addEventListener("change", () => void save(false));
+
+  // --- where the typing goes ---
+  const ask = <T>(request: PanelRequest) => chrome.runtime.sendMessage(request) as Promise<T>;
+  async function showTarget(): Promise<void> {
+    const target = await ask<Target | null>({ type: "opensli:target" }).catch(() => null);
+    targetLine.classList.toggle("ready", !!target);
+    targetLine.textContent = target ? `Typing into “${target.label}”${target.title ? ` — ${target.title}` : ""}` : "Click a text field on the page, then sign.";
+  }
+  chrome.storage.session.onChanged.addListener(() => void showTarget());
+  chrome.tabs.onActivated.addListener(() => void showTarget());
+  chrome.tabs.onUpdated.addListener((_id, change) => {
+    if (change.status === "complete") void showTarget();
+  });
+
+  async function field(command: FieldCommand): Promise<void> {
+    const result = await ask<FieldResult>({ type: "opensli:field-command", command }).catch((): FieldResult => ({ ok: false, reason: "The extension was reloaded; reopen this panel." }));
+    say(result.ok ? "" : (result.reason ?? "That did not work."));
+  }
+  signIn.addEventListener("result", (e) => {
+    const result = (e as CustomEvent<SignRecognitionResult>).detail;
+    if (result.isFinal && result.transcript.text) void field({ type: "opensli:insert", text: result.transcript.text });
+  });
+  signIn.addEventListener("correct", (e) => void field({ type: "opensli:replace", text: (e as CustomEvent<Transcript>).detail.text }));
+  signIn.addEventListener("undo", () => void field({ type: "opensli:undo" }));
+  signIn.addEventListener("error", (e) => {
+    // a side panel cannot show the camera prompt: send the user to a tab that can
+    grant.hidden = (e as unknown as CustomEvent<Error>).detail?.name !== "NotAllowedError";
+  });
+  signIn.addEventListener("end", () => say(""));
+  grant.addEventListener("click", () => {
+    grant.hidden = true;
+    void chrome.tabs.create({ url: chrome.runtime.getURL("panel.html?grant") });
+  });
+
+  // --- "Sign this" from the page's context menu ---
+  const out = $("out");
+  const outText = $("out-text");
+  function sign(text: string): void {
+    out.hidden = false;
+    outText.textContent = text;
+    signOut.cancel();
+    signOut.speak(text);
+  }
+  chrome.runtime.onMessage.addListener((message: SignThis) => {
+    if (message?.type !== "opensli:sign") return;
+    void chrome.storage.session.remove("pendingSign");
+    sign(message.text);
+  });
+
+  await connect();
+  await showTarget();
+  // the panel may have been opened by "Sign this" before it could listen
+  const pending = (await chrome.storage.session.get("pendingSign")).pendingSign as string | undefined;
+  if (pending) {
+    await chrome.storage.session.remove("pendingSign");
+    sign(pending);
+  }
+}
