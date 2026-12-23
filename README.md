@@ -45,6 +45,7 @@ from recordings. See [what works](#what-works-today).
 |---|---|
 | [`@opensli/core`](packages/core) | The data model, `SignRecognition` / `SignSynthesis`, utterance endpointing, the engine interfaces, and ASL fingerspelling in both directions. No dependencies; runs anywhere JavaScript does. |
 | [`@opensli/web`](packages/web) | The browser: camera → landmarks, a canvas renderer, typing into fields and editors, and the `<sli-input>` / `<sli-output>` elements. |
+| [`@opensli/llm`](packages/llm) | Glosses → a sentence, and short answers, by a language model on the signer's own machine or a public one that needs no key. Not yet used by the elements or the extension. |
 | [`server/`](server) | A Python server that puts recognition and synthesis models behind [one small HTTP API](docs/PROTOCOL.md). |
 | [`apps/extension`](apps/extension) | A browser extension: sign into any text field on any site, and have selected text signed back. |
 | [`apps/demo`](apps/demo) | A page that uses all of it. |
