@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "updated": "2026-12-23",
+  "providers": [
+    {
+      "id": "local",
+      "baseUrl": "http://127.0.0.1:11434/v1",
+      "enabled": true,
+      "trainsOnInput": false,
+      "policy": {
+        "source": "https://docs.ollama.com/faq",
+        "checked": "2026-12-23"
+      },
+      "models": [
+        {
+          "id": "qwen3.5:9b",
+          "params": {
+            "reasoning_effort": "none"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ovh",
+      "baseUrl": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1",
+      "enabled": true,
+      "trainsOnInput": false,
+      "policy": {
+        "source": "https://contract.eu.ovhapis.com/1.0/pdf/Conditions_particulieres_OVH_Stack-gb.pdf",
+        "checked": "2026-12-23"
+      },
+      "models": [
+        {
+          "id": "gemma-4-26b-a4b",
+          "rpm": 2,
+          "params": {
+            "reasoning_effort": "none"
+          }
+        },
+        {
+          "id": "DeepSeek-V4.1-Flash-1017",
+          "rpm": 2,
+          "params": {
+            "reasoning_effort": "none"
+          }
+        },
+        {
+          "id": "Qwen3.5-397B-A17B",
+          "rpm": 2,
+          "params": {
+            "reasoning_effort": "none"
+          }
+        },
+        {
+          "id": "Meta-Llama-3_3-70B-Instruct",
+          "rpm": 2
+        }
+      ]
+    }
+  ]
+}
