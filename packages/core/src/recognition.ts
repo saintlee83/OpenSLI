@@ -5,14 +5,15 @@ import { transcriptText } from "./types.js";
 
 /**
  * Anything that produces frames: a camera running a landmark model, a recording, a test.
- * `start` resolves once frames can flow; `subscribe` returns its own unsubscribe.
+ * `start` resolves once frames can flow; `subscribe` returns its own unsubscribe. A source that
+ * stops by itself (the camera was unplugged) says so once through `onError`.
  */
 export interface FrameSource {
   readonly width: number;
   readonly height: number;
   start(): Promise<void>;
   stop(): void;
-  subscribe(listener: (frame: SignFrame) => void): () => void;
+  subscribe(listener: (frame: SignFrame) => void, onError?: (error: Error) => void): () => void;
 }
 
 export interface SignRecognitionResult {
@@ -127,7 +128,13 @@ export class SignRecognition {
     this.endpointer.setAspect(source.width / source.height);
     this.endpointer.reset();
     this.preRoll = [];
-    this.unsubscribe = source.subscribe((frame) => this.onFrame(frame));
+    this.unsubscribe = source.subscribe(
+      (frame) => this.onFrame(frame),
+      (error) => {
+        this.emit("error", error);
+        this.abort();
+      },
+    );
     this.emit("start");
   }
 
