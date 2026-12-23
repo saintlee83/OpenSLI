@@ -16,7 +16,10 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8200)
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    cfg = config_module.load(args.config)
+    try:
+        cfg = config_module.load(args.config)
+    except FileNotFoundError as e:
+        parser.error(str(e))
     if not cfg.recognition and not cfg.synthesis:
         logging.getLogger("opensli").warning(
             "no engines configured: copy models.example.toml to models.local.toml and point it at your models"

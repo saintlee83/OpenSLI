@@ -58,9 +58,13 @@ class Config:
 
 def load(path: str | os.PathLike | None = None) -> Config:
     """The configuration at `path`, else at $OPENSLI_CONFIG, else ./models.local.toml; relative
-    paths in it are relative to the file. No file means a server with no engines."""
-    path = Path(path or os.environ.get("OPENSLI_CONFIG") or "models.local.toml")
+    paths in it are relative to the file. No ./models.local.toml means a server with no engines; a
+    file that was named has to be there."""
+    named = path or os.environ.get("OPENSLI_CONFIG")
+    path = Path(named or "models.local.toml")
     if not path.exists():
+        if named:
+            raise FileNotFoundError(f"no configuration file at {path}")
         return Config()
     raw = tomllib.loads(path.read_text(encoding="utf-8"))
     base = path.resolve().parent
