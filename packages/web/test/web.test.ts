@@ -220,6 +220,15 @@ describe("keys pressed for the user", () => {
     expect(area.value).toBe("a\n\nb");
   });
 
+  it("submits a form without a button only when the browser would", () => {
+    document.body.innerHTML = "<form id=one><input name=q></form><form id=two><input name=a><input name=b></form>";
+    const submitted: string[] = [];
+    for (const form of document.querySelectorAll("form")) form.addEventListener("submit", (e) => (e.preventDefault(), submitted.push(form.id)));
+    pressEnter(document.querySelector<HTMLInputElement>("[name=q]")!);
+    pressEnter(document.querySelector<HTMLInputElement>("[name=a]")!);
+    expect(submitted).toEqual(["one"]);
+  });
+
   it("deletes the selection or the word before the caret", () => {
     const field = document.createElement("textarea");
     field.value = "meet at the store  now";

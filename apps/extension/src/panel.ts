@@ -188,16 +188,20 @@ async function main(): Promise<void> {
     if (message?.type === "opensli:sign") sign(message);
     else if (message?.type === "opensli:toggle" && message.windowId === windowId) signIn.toggle();
     else return;
+    asked = null;
     void chrome.storage.session.remove("pending");
   }
+  /** what one of them asked for before the panel could listen */
+  let asked: SignThis | ToggleSigning | null = null;
   chrome.runtime.onMessage.addListener(obey);
   const shortcut = (await chrome.commands.getAll()).find((c) => c.name === "toggle-signing")?.shortcut;
   $("shortcut").hidden = !shortcut;
   $("shortcut").textContent = `${shortcut} starts and stops signing from any page.`;
 
+  // an old request must not turn the camera on; how old it is shows now, not after waiting for the server
+  const pending = (await chrome.storage.session.get("pending")).pending as Pending | undefined;
+  if (pending && Date.now() - pending.at < 10_000) asked = pending.message;
   await connect();
   await showTarget();
-  // the panel may have been opened by one of them before it could listen; an old request must not turn the camera on
-  const pending = (await chrome.storage.session.get("pending")).pending as Pending | undefined;
-  if (pending && Date.now() - pending.at < 10_000) obey(pending.message);
+  if (asked) obey(asked);
 }

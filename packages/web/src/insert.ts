@@ -335,11 +335,17 @@ export function pressEnter(target: TextTarget, options: InsertOptions & { newLin
   return true;
 }
 
-/** What Enter in a one-line field does: press the form's submit button, or submit without one. */
+/** Input types that are typed into: a form with two of them and no submit button is not submitted by Enter. */
+const TYPED_INPUTS = new Set([...TEXT_INPUTS, "password", "number", "date", "month", "week", "time", "datetime-local"]);
+
+/** What Enter in a one-line field does (HTML's "implicit submission"): press the form's submit button, or submit a form that has neither one nor another such field. */
 function submitFrom(input: HTMLInputElement): void {
-  const button = [...(input.form?.elements ?? [])].find((e) => (e instanceof HTMLButtonElement || e instanceof HTMLInputElement) && e.type === "submit");
+  const { form } = input;
+  if (!form) return;
+  const fields = [...form.elements];
+  const button = fields.find((e) => (e instanceof HTMLButtonElement || e instanceof HTMLInputElement) && e.type === "submit") ?? form.querySelector("input[type=image]");
   if (button) (button as HTMLElement).click();
-  else input.form?.requestSubmit();
+  else if (fields.filter((e) => e instanceof HTMLInputElement && TYPED_INPUTS.has(e.type)).length < 2) form.requestSubmit();
 }
 
 /** Delete the selection, or the word before the caret. False when there is nothing before it. */
