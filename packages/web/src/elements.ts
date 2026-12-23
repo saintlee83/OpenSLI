@@ -21,6 +21,7 @@ import {
 import { HolisticCamera, type HolisticCameraOptions } from "./camera.js";
 import { insertText, rememberCaret, type InsertedText, type TextTarget } from "./insert.js";
 import { SkeletonRenderer } from "./render.js";
+import { errorText, t, type Text } from "./strings.js";
 
 const INPUT_CSS = `
 :host { display: inline-block; width: 320px; font: 14px/1.4 system-ui, sans-serif;
@@ -61,13 +62,12 @@ button:focus-visible { outline: 3px solid color-mix(in srgb, var(--sli-accent) 4
 
 type InputState = "idle" | "starting" | "listening" | "signing" | "reading" | "error";
 
-const STATUS: Record<InputState, string> = {
-  idle: "Camera off",
-  starting: "Starting camera…",
-  listening: "Ready — sign, then lower your hands",
-  signing: "Signing…",
-  reading: "Reading…",
-  error: "",
+const STATUS: Record<Exclude<InputState, "error">, Text> = {
+  idle: "cameraOff",
+  starting: "starting",
+  listening: "ready",
+  signing: "signing",
+  reading: "reading",
 };
 
 /** What `<sli-input>` last read, where it put it, and what the user has made of it since. */
@@ -91,7 +91,8 @@ interface Reading {
  * (word | continuous); `interpret` (ask the server for a sentence instead of glosses); `context`
  * (where the text is going, "a search box on a transit site", to help write that sentence);
  * `continuous` (keep listening after each utterance); `hand` (left | right: which hand spells;
- * default whichever is raised); `for` (id of the field to type into).
+ * default whichever is raised); `for` (id of the field to type into). `lang` is the sign language;
+ * what the element says to the user follows the page's `<html lang>` (Korean or English).
  *
  * Events: `result` (detail: SignRecognitionResult), `correct` (detail: the corrected Transcript),
  * `undo`, `nomatch`, `error`, `end`.
@@ -140,18 +141,18 @@ export class SliInputElement extends HTMLElement {
     this.root.innerHTML = `<style>${INPUT_CSS}</style>
       <div class="frame" part="frame">
         <canvas width="640" height="480" aria-hidden="true"></canvas>
-        <div class="idle">Sign to type</div>
+        <div class="idle">${t("signToType")}</div>
         <div class="caption" part="caption" aria-live="polite"></div>
       </div>
       <div class="bar">
-        <button type="button" class="toggle" part="button" aria-pressed="false">Start signing</button>
+        <button type="button" class="toggle" part="button" aria-pressed="false">${t("start")}</button>
         <span class="status" part="status" role="status"><span class="dot"></span><span class="text"></span></span>
       </div>
       <div class="fix" part="corrections" hidden>
-        <div class="row tokens" role="group" aria-label="What was read"></div>
+        <div class="row tokens" role="group" aria-label="${t("whatWasRead")}"></div>
         <div class="row">
-          <span class="row alts" role="group" aria-label="Other readings"></span>
-          <button type="button" class="undo" part="undo">Undo</button>
+          <span class="row alts" role="group" aria-label="${t("otherReadings")}"></span>
+          <button type="button" class="undo" part="undo">${t("undo")}</button>
         </div>
       </div>`;
     const q = <T extends Element>(s: string) => this.root.querySelector(s) as T;
@@ -210,7 +211,7 @@ export class SliInputElement extends HTMLElement {
     const kind = this.getAttribute("engine") ?? (this.hasAttribute("server") ? "auto" : "fingerspell");
     const hand = this.getAttribute("hand");
     const spelling = () => {
-      if (lang !== "ase") throw new Error(`Fingerspelling in the page is available for ASL (ase), not ${lang}.`);
+      if (lang !== "ase") throw new Error(t("aslOnly", lang));
       return new FingerspellRecognizer(hand === "left" || hand === "right" ? { hand } : {});
     };
     const remote = () =>
@@ -272,7 +273,7 @@ export class SliInputElement extends HTMLElement {
     recognition.on("result", (result) => this.onResult(result));
     recognition.on("nomatch", () => {
       this.setCaption("", false);
-      if (recognition.listening) this.setState("listening", "Nothing read — try again");
+      if (recognition.listening) this.setState("listening", t("nothingRead"));
       this.dispatchEvent(new CustomEvent("nomatch"));
     });
     recognition.on("error", (error) => this.fail(error));
@@ -340,7 +341,7 @@ export class SliInputElement extends HTMLElement {
     const transcript: Transcript = { language: reading.transcript.language, tokens: reading.tokens, text };
     if (reading.transcript.interpreted) {
       // the sentence was the server's; ask it again with the corrected glosses
-      this.setState(this.listening ? "listening" : "idle", "Rewriting…");
+      this.setState(this.listening ? "listening" : "idle", t("rewriting"));
       try {
         text = (await interpretGlosses(reading.tokens, transcript.language, {
           baseUrl: this.getAttribute("server") ?? "",
@@ -359,7 +360,7 @@ export class SliInputElement extends HTMLElement {
     const replaced = reading.inserted ? reading.inserted.replace(text) : true;
     this.setCaption(text, false);
     this.showReading(reading);
-    this.setState(this.listening ? "listening" : "idle", replaced ? undefined : "The field has changed — not replaced there");
+    this.setState(this.listening ? "listening" : "idle", replaced ? undefined : t("notReplaced"));
     this.dispatchEvent(new CustomEvent<Transcript>("correct", { detail: transcript, bubbles: true, composed: true }));
   }
 
@@ -370,7 +371,7 @@ export class SliInputElement extends HTMLElement {
     const removed = reading.inserted ? reading.inserted.undo() : true;
     this.setCaption("", false);
     this.showReading(null);
-    this.setState(this.listening ? "listening" : "idle", removed ? undefined : "The field has changed — remove it there");
+    this.setState(this.listening ? "listening" : "idle", removed ? undefined : t("notRemoved"));
     this.dispatchEvent(new CustomEvent<Transcript>("undo", { detail: reading.transcript, bubbles: true, composed: true }));
   }
 
@@ -393,8 +394,8 @@ export class SliInputElement extends HTMLElement {
       return b;
     };
     tokens.hidden = reading.tokens.length < 2;
-    reading.tokens.forEach((t, i) => {
-      const b = chip(t.gloss, t.alternatives?.length ? "Show other readings of this sign" : "No other readings", () => {
+    reading.tokens.forEach((token, i) => {
+      const b = chip(token.gloss, token.alternatives?.length ? t("showOthers") : t("noOthers"), () => {
         reading.selected = i;
         this.showReading(reading);
       });
@@ -406,27 +407,20 @@ export class SliInputElement extends HTMLElement {
     if (options.length) {
       const label = document.createElement("span");
       label.className = "label";
-      label.textContent = "Or:";
+      label.textContent = t("or");
       alts.append(label);
     }
     for (const a of options) {
-      const b = chip(a.gloss, `Replace "${selected!.gloss}" with "${a.gloss}"`, () => void this.choose(reading.selected, a.gloss), "alt");
-      b.setAttribute("aria-label", `Replace ${selected!.gloss} with ${a.gloss}`);
+      const replace = t("replace", selected!.gloss, a.gloss);
+      const b = chip(a.gloss, replace, () => void this.choose(reading.selected, a.gloss), "alt");
+      b.setAttribute("aria-label", replace);
       alts.append(b);
     }
   }
 
   private fail(e: unknown): void {
     const error = e instanceof Error ? e : new Error(String(e));
-    const message =
-      error.name === "NotAllowedError"
-        ? "Camera permission was denied. Allow the camera for this page and try again."
-        : error.name === "NotFoundError"
-          ? "No camera was found."
-          : error.name === "NotReadableError"
-            ? "The camera is in use by another application."
-            : error.message;
-    this.setState("error", message);
+    this.setState("error", errorText(error));
     this.dispatchEvent(new CustomEvent<Error>("error", { detail: error }));
   }
 
@@ -440,8 +434,8 @@ export class SliInputElement extends HTMLElement {
     // one failed reading does not end a continuous session: the camera is still on
     const on = state === "error" ? this.listening : state !== "idle";
     this.els.dot.dataset.state = state;
-    this.els.status.textContent = message ?? STATUS[state];
-    this.els.button.textContent = on ? "Stop" : "Start signing";
+    this.els.status.textContent = message ?? (state === "error" ? "" : t(STATUS[state]));
+    this.els.button.textContent = t(on ? "stop" : "start");
     this.els.button.setAttribute("aria-pressed", String(on));
     this.els.idle.hidden = on;
     this.els.idle.style.display = on ? "none" : "";
@@ -488,7 +482,7 @@ export class SliOutputElement extends HTMLElement {
     this.root = this.attachShadow({ mode: "open" });
     this.root.innerHTML = `<style>${OUTPUT_CSS}</style>
       <div class="frame" part="frame">
-        <canvas width="640" height="640" role="img" aria-label="Sign language output"></canvas>
+        <canvas width="640" height="640" role="img" aria-label="${t("output")}"></canvas>
         <div class="gloss" part="gloss" aria-hidden="true"></div>
         <div class="message" part="message" role="status"></div>
       </div>`;
@@ -526,7 +520,7 @@ export class SliOutputElement extends HTMLElement {
     if (this.engine) return this.engine;
     const kind = this.getAttribute("engine") ?? (this.hasAttribute("server") ? "remote" : "fingerspell");
     if (kind === "fingerspell") {
-      if (this.lang !== "ase") throw new Error(`Fingerspelling in the page is available for ASL (ase), not ${this.lang}.`);
+      if (this.lang !== "ase") throw new Error(t("aslOnly", this.lang));
       return new FingerspellSynthesizer();
     }
     if (kind === "remote") return new RemoteSynthesizer([this.lang], { baseUrl: this.getAttribute("server") ?? "", headers: this.headers });
@@ -582,7 +576,7 @@ export class SliOutputElement extends HTMLElement {
       this.dispatchEvent(new CustomEvent("end", { detail: utterance }));
     };
     utterance.onerror = (error) => {
-      this.message.textContent = error.message;
+      this.message.textContent = errorText(error);
       this.dispatchEvent(new CustomEvent("error", { detail: error }));
     };
     synthesis.speak(utterance);

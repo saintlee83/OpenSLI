@@ -70,6 +70,18 @@ describe("<sli-input>", () => {
     expect([status.textContent, button.textContent, camera.on]).toEqual(["the server is busy", "Start signing", false]);
   });
 
+  it("speaks the language of the page", async () => {
+    document.documentElement.lang = "ko";
+    const { el, camera, button, status } = make(() => Promise.reject(Object.assign(new Error("late"), { name: "TimeoutError" })));
+    expect(button.textContent).toBe("수어 시작");
+    await el.start();
+    camera.sign();
+    await settle();
+    expect([status.textContent, button.textContent]).toEqual(["서버가 제때 응답하지 않았습니다.", "중지"]);
+    document.documentElement.lang = "";
+    el.remove();
+  });
+
   it("tells the server where the text is going, as it is when the sentence is written", async () => {
     const asked: { context?: string }[] = [];
     vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {

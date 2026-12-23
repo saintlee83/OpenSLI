@@ -1,4 +1,5 @@
 import { deleteWord, insertText, isTextTarget, pressEnter, rememberCaret, type InsertedText, type TextTarget } from "@opensli/web/insert";
+import { msg } from "./i18n.js";
 import type { FieldCommand, FieldFocused, FieldResult, TabPressed } from "./messages.js";
 
 /**
@@ -29,7 +30,7 @@ function labelOf(el: TextTarget): string {
     (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.labels?.[0]?.textContent || el.placeholder || el.name : "") ||
     el.getAttribute("data-placeholder") ||
     el.getAttribute("title") ||
-    (el instanceof HTMLTextAreaElement ? "text area" : el instanceof HTMLInputElement ? "text field" : "editor");
+    (msg(el instanceof HTMLTextAreaElement ? "textArea" : el instanceof HTMLInputElement ? "textField" : "editor"));
   return text.trim().replace(/\s+/g, " ").slice(0, 60);
 }
 
@@ -127,22 +128,22 @@ if (topFrame && document.activeElement && isTextTarget(document.activeElement)) 
 chrome.runtime.onMessage.addListener((command: FieldCommand, _sender, respond: (r: FieldResult) => void) => {
   if (!command || typeof command.type !== "string" || !command.type.startsWith("opensli:")) return;
   if (!target || !target.isConnected) {
-    respond({ ok: false, reason: "Click a text field on the page first." });
+    respond({ ok: false, reason: msg("clickField") });
     return;
   }
   if (command.type === "opensli:insert") {
     last?.release();
     last = insertText(target, command.text, { range: caret?.range() });
-    respond(last ? { ok: true } : { ok: false, reason: "That field did not take the text." });
+    respond(last ? { ok: true } : { ok: false, reason: msg("notTaken") });
   } else if (command.type === "opensli:replace") {
-    respond(last?.replace(command.text) ? { ok: true } : { ok: false, reason: "The field has changed there — correct it by hand." });
+    respond(last?.replace(command.text) ? { ok: true } : { ok: false, reason: msg("correctByHand") });
   } else if (command.type === "opensli:key") {
     const range = caret?.range();
     const ok = command.key === "delete-word" ? deleteWord(target, { range }) : pressEnter(target, { range, newLine: command.key === "new-line" });
-    respond(ok ? { ok } : { ok, reason: command.key === "delete-word" ? "There is no word before the caret." : "That field has only one line." });
+    respond(ok ? { ok } : { ok, reason: msg(command.key === "delete-word" ? "noWord" : "oneLine") });
   } else if (command.type === "opensli:undo") {
     const ok = last?.undo() ?? false;
     if (ok) last = null;
-    respond(ok ? { ok: true } : { ok: false, reason: "The field has changed there — remove it by hand." });
+    respond(ok ? { ok: true } : { ok: false, reason: msg("removeByHand") });
   }
 });

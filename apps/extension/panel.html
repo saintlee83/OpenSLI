@@ -10,25 +10,25 @@
     <main id="app">
       <header>
         <h1>OpenSLI</h1>
-        <p id="target" role="status">Click a text field on the page, then sign.</p>
+        <p id="target" role="status"></p>
       </header>
 
       <sli-input id="sign-in" continuous></sli-input>
-      <div class="controls" role="group" aria-label="Keys for the field">
-        <button type="button" class="key" data-key="delete-word" disabled>Delete word</button>
-        <button type="button" class="key" data-key="new-line" disabled>New line</button>
-        <button type="button" class="key" data-key="enter" disabled>Enter</button>
+      <div class="controls" role="group" data-i18n-label="keys">
+        <button type="button" class="key" data-key="delete-word" disabled data-i18n="deleteWord"></button>
+        <button type="button" class="key" data-key="new-line" disabled data-i18n="newLine"></button>
+        <button type="button" class="key" data-key="enter" disabled data-i18n="enter"></button>
       </div>
       <p id="notice" role="status" hidden></p>
-      <button type="button" id="grant" hidden>Allow the camera</button>
+      <button type="button" id="grant" hidden data-i18n="allowCamera"></button>
 
       <section id="out" hidden aria-labelledby="out-title">
-        <h2 id="out-title">Signing</h2>
+        <h2 id="out-title" data-i18n="signingOut"></h2>
         <sli-output id="sign-out"></sli-output>
-        <div class="controls" role="group" aria-label="Playback">
-          <button type="button" id="again">Again</button>
-          <button type="button" id="pause">Pause</button>
-          <label>Speed
+        <div class="controls" role="group" data-i18n-label="playback">
+          <button type="button" id="again" data-i18n="again"></button>
+          <button type="button" id="pause"></button>
+          <label><span data-i18n="speed"></span>
             <select id="rate">
               <option value="0.5">0.5×</option>
               <option value="0.75">0.75×</option>
@@ -38,34 +38,34 @@
           </label>
         </div>
         <p id="out-text"></p>
-        <p id="out-cut" class="hint" hidden>The selection is too long to sign whole: this is its beginning.</p>
+        <p id="out-cut" class="hint" hidden data-i18n="cut"></p>
       </section>
 
       <details id="settings">
-        <summary>Settings</summary>
-        <label>Sign language
+        <summary data-i18n="settings"></summary>
+        <label><span data-i18n="signLanguage"></span>
           <select id="language">
-            <option value="ase">American Sign Language</option>
-            <option value="kvk">한국수어 (Korean Sign Language)</option>
+            <option value="ase" data-i18n="asl"></option>
+            <option value="kvk" data-i18n="ksl"></option>
           </select>
         </label>
-        <label>OpenSLI server <small>(for whole signs; leave empty to fingerspell only)</small>
+        <label><span data-i18n="server"></span> <small data-i18n="serverNote"></small>
           <input id="server" type="url" placeholder="http://127.0.0.1:8200" autocomplete="off" spellcheck="false" />
         </label>
-        <label>Access token <small>(if the server asks for one)</small>
+        <label><span data-i18n="token"></span> <small data-i18n="tokenNote"></small>
           <input id="token" type="password" autocomplete="off" spellcheck="false" />
         </label>
         <p id="server-status" role="status"></p>
-        <label class="check"><input type="checkbox" id="interpret" /> Turn glosses into a sentence</label>
-        <label class="check"><input type="checkbox" id="continuous" /> Keep listening after each utterance</label>
+        <label class="check"><input type="checkbox" id="interpret" /> <span data-i18n="interpret"></span></label>
+        <label class="check"><input type="checkbox" id="continuous" /> <span data-i18n="keepListening"></span></label>
         <p class="hint" id="shortcut" hidden></p>
-        <p class="hint">Signing is turned into landmarks here in the browser. Video never leaves this device; with a server, landmarks are sent to it, and for writing sentences the label of the field.</p>
+        <p class="hint" data-i18n="privacy"></p>
       </details>
     </main>
 
     <main id="grant-page" hidden>
       <h1>OpenSLI</h1>
-      <p id="grant-status">Allow the camera for OpenSLI in the prompt at the top of this window.</p>
+      <p id="grant-status" data-i18n="grantAsk"></p>
     </main>
     <script type="module" src="/src/panel.ts"></script>
   </body>
