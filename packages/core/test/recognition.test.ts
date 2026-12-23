@@ -46,14 +46,16 @@ class ScriptSource implements FrameSource {
   width = 720;
   height = 720;
   private listener: ((f: SignFrame) => void) | null = null;
+  fail: (e: Error) => void = () => {};
   stopped = false;
   constructor(private frames: SignFrame[]) {}
   async start() {}
   stop() {
     this.stopped = true;
   }
-  subscribe(l: (f: SignFrame) => void) {
+  subscribe(l: (f: SignFrame) => void, onError: (e: Error) => void) {
     this.listener = l;
+    this.fail = onError;
     return () => (this.listener = null);
   }
   play() {
@@ -166,6 +168,23 @@ describe("SignRecognition", () => {
     rec.stop();
     await settle();
     expect(ended).toBe(true);
+  });
+
+  it("ends with the error when the camera goes away, and can be started again", async () => {
+    const source = new ScriptSource(script([["rest", 600], ["sign", 1200]]));
+    const engine = countingEngine();
+    const rec = new SignRecognition({ source, engine, lang: "ase", continuous: true });
+    const log: string[] = [];
+    rec.on("error", (e) => log.push(e.message));
+    rec.on("end", () => log.push("end"));
+    await rec.start();
+    source.play();
+    source.fail(new Error("unplugged"));
+    await settle();
+    expect(log).toEqual(["unplugged", "end"]);
+    expect([rec.listening, source.stopped, engine.utterances.length]).toEqual([false, true, 0]);
+    await rec.start();
+    expect(rec.listening).toBe(true);
   });
 
   it("streams fingerspelled letters as interim results", async () => {

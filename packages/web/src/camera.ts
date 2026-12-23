@@ -25,6 +25,8 @@ interface MPLandmark {
   visibility?: number;
 }
 interface MPResults {
+  /** the canvas the graph runs on */
+  image?: unknown;
   poseLandmarks?: MPLandmark[];
   faceLandmarks?: MPLandmark[];
   leftHandLandmarks?: MPLandmark[];
@@ -38,6 +40,11 @@ interface MPHolistic {
   close(): Promise<void>;
 }
 type HolisticCtor = new (config: { locateFile: (file: string) => string }) => MPHolistic;
+
+/** the landmark model is taken to be broken after this many frames in a row failed */
+const MAX_FAILED_FRAMES = 15;
+
+const named = (name: string, message: string) => Object.assign(new Error(message), { name });
 
 const points = (ls: MPLandmark[] | undefined, visibility: boolean): Landmark[] | undefined =>
   ls && ls.length > 0 ? ls.map((l) => (visibility ? [l.x, l.y, l.z, l.visibility ?? 1] : [l.x, l.y, l.z])) : undefined;
@@ -76,12 +83,14 @@ export class HolisticCamera implements FrameSource {
   /** the live preview; attach it to the page to show the signer themselves */
   readonly video: HTMLVideoElement;
   private listeners = new Set<(frame: SignFrame) => void>();
+  private errorListeners = new Set<(error: Error) => void>();
   private holistic: MPHolistic | null = null;
   /** the model loading, kept apart from the camera so a denied camera does not orphan it */
   private loading: Promise<MPHolistic> | null = null;
   private stream: MediaStream | null = null;
   private running = false;
   private busy = false;
+  private failedFrames = 0;
   private pendingTime = 0;
   private cancelLoop: (() => void) | null = null;
   private starting: Promise<void> | null = null;
@@ -97,9 +106,29 @@ export class HolisticCamera implements FrameSource {
     return this.running;
   }
 
-  subscribe(listener: (frame: SignFrame) => void): () => void {
+  /** `onError` is called when the camera or the landmark model stops working; the camera is off then. */
+  subscribe(listener: (frame: SignFrame) => void, onError?: (error: Error) => void): () => void {
     this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    if (onError) this.errorListeners.add(onError);
+    return () => {
+      this.listeners.delete(listener);
+      if (onError) this.errorListeners.delete(onError);
+    };
+  }
+
+  private fail(error: Error): void {
+    if (!this.running) return;
+    this.stop();
+    for (const l of [...this.errorListeners]) l(error);
+  }
+
+  /** The model is let go, so that the next start() loads a working one. */
+  private modelFailed(holistic: MPHolistic): void {
+    if (this.holistic !== holistic) return; // let go already
+    this.holistic = null;
+    this.loading = null;
+    void holistic.close().catch(() => {});
+    this.fail(named("LandmarkError", "Hand tracking stopped working. Start again to reload it."));
   }
 
   start(): Promise<void> {
@@ -144,6 +173,10 @@ export class HolisticCamera implements FrameSource {
       return;
     }
     this.stream = stream;
+    // fired when the camera goes away or its permission is withdrawn, not by our own stop()
+    stream.getVideoTracks()[0]?.addEventListener("ended", () => {
+      if (this.stream === stream) this.fail(named("CameraLostError", "The camera was disconnected."));
+    });
     this.video.srcObject = stream;
     try {
       await this.video.play();
@@ -154,6 +187,7 @@ export class HolisticCamera implements FrameSource {
     this.width = this.video.videoWidth || this.width;
     this.height = this.video.videoHeight || this.height;
     this.running = true;
+    this.failedFrames = 0;
     this.loop();
   }
 
@@ -163,7 +197,13 @@ export class HolisticCamera implements FrameSource {
       this.options.locateFile ?? ((file: string) => `https://cdn.jsdelivr.net/npm/@mediapipe/holistic@${HOLISTIC_VERSION}/${file}`);
     const holistic = new Holistic({ locateFile });
     holistic.setOptions({ modelComplexity: this.options.modelComplexity ?? 1, enableSegmentation: false });
+    let canvas: unknown;
     holistic.onResults((results) => {
+      if (results.image !== canvas && results.image instanceof HTMLCanvasElement) {
+        canvas = results.image;
+        // without its GPU context the graph runs on and just never finds anyone; only this tells
+        results.image.addEventListener("webglcontextlost", () => this.modelFailed(holistic));
+      }
       const frame = resultsToFrame(results, this.pendingTime);
       for (const l of this.listeners) l(frame);
     });
@@ -178,12 +218,18 @@ export class HolisticCamera implements FrameSource {
       cancelVideoFrameCallback?: (id: number) => void;
     };
     const process = (t: number) => {
-      if (!this.running || this.busy || !this.holistic) return;
+      const holistic = this.holistic;
+      if (!this.running || this.busy || !holistic) return;
       this.busy = true;
       this.pendingTime = t;
-      this.holistic
+      holistic
         .send({ image: this.video })
-        .catch(() => {})
+        .then(
+          () => (this.failedFrames = 0),
+          () => {
+            if (this.running && ++this.failedFrames >= MAX_FAILED_FRAMES) this.modelFailed(holistic);
+          },
+        )
         .finally(() => (this.busy = false));
     };
     if (video.requestVideoFrameCallback) {
@@ -226,6 +272,7 @@ export class HolisticCamera implements FrameSource {
   async dispose(): Promise<void> {
     this.stop();
     this.listeners.clear();
+    this.errorListeners.clear();
     // a model still loading is closed once it is there
     const holistic = this.holistic ?? (await this.loading?.catch(() => null));
     this.loading = null;
