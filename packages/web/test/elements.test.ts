@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { FrameSource, RecognitionEngine, SignFrame, Transcript } from "@opensli/core";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { SliInputElement, defineElements } from "../src/index.js";
 
 /** a camera whose signer waves a hand for a moment and then holds it still, which ends the utterance */
@@ -68,6 +68,22 @@ describe("<sli-input>", () => {
     expect([status.textContent, button.textContent, camera.on]).toEqual(["the server is busy", "Stop", true]);
     button.click();
     expect([status.textContent, button.textContent, camera.on]).toEqual(["the server is busy", "Start signing", false]);
+  });
+
+  it("asks for a corrected sentence in the language that was signed, not the one chosen since", async () => {
+    const asked: { language: string }[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      asked.push(JSON.parse(init.body as string));
+      return Response.json({ text: "I go to the shop." });
+    });
+    const { el, camera } = make(async () => reading("store", { text: "I go to the store.", interpreted: true }));
+    await el.start();
+    camera.sign();
+    await settle();
+    el.setAttribute("lang", "kvk");
+    await el.choose(0, "shop");
+    vi.unstubAllGlobals();
+    expect(asked.map((a) => a.language)).toEqual(["ase"]);
   });
 
   it("lets a second press give up on a reading that does not come", async () => {

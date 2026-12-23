@@ -333,7 +333,7 @@ export class SliInputElement extends HTMLElement {
       // the sentence was the server's; ask it again with the corrected glosses
       this.setState(this.listening ? "listening" : "idle", "Rewriting…");
       try {
-        text = (await interpretGlosses(reading.tokens, this.lang, { baseUrl: this.getAttribute("server") ?? "" })).text;
+        text = (await interpretGlosses(reading.tokens, transcript.language, { baseUrl: this.getAttribute("server") ?? "" })).text;
         transcript.interpreted = true;
       } catch (e) {
         transcript.interpreted = false;

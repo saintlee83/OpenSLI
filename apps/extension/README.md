@@ -39,8 +39,8 @@ Pages that were already open when the extension was installed have to be reloade
 
 Typing goes through the browser's own editing command, so the page's undo (Ctrl/Cmd+Z) still
 works and editors built on `contenteditable` see it as typing. Inserting at a remembered caret,
-replacing and undoing were checked against ProseMirror (tiptap) and Quill — the editors' own
-documents changed accordingly. Lexical, Slate and Draft.js were not tried.
+replacing and undoing were checked against ProseMirror (tiptap), Quill and Lexical — the editors'
+own documents changed accordingly. Slate and Draft.js were not tried.
 
 ## What it can see
 
