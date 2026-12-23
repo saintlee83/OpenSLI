@@ -27,6 +27,11 @@ export interface InsertedText {
   replace(text: string): boolean;
   /** Take it out again, with the space that was put before it. False as for `replace`. */
   undo(): boolean;
+  /**
+   * Stop following the text through the user's edits. Call it when it will not be corrected any
+   * more: until then every edit of the field is compared with it. `replace` and `undo` refuse after.
+   */
+  release(): void;
 }
 
 export interface InsertOptions {
@@ -96,15 +101,16 @@ interface Stretch {
   start(): number | null;
   /** the stretch is about to become `next`, by our own hand */
   rewrite(next: string): void;
+  release(): void;
 }
 
 /** `watch` calls back after each edit; edits are told apart by comparing the text before and after one. */
 function follow(read: () => string, before: string, start: number, text: string, after: string, watch: (onEdit: () => void) => () => void): Stretch {
-  let known = before + text + after;
+  let known = plainSpaces(before + text + after);
   let at: number | null = start;
   let length = text.length;
   const sync = (): void => {
-    const now = read();
+    const now = plainSpaces(read());
     if (at === null || now === known) return;
     let same = 0;
     while (same < at + length && now[same] === known[same]) same++;
@@ -112,16 +118,21 @@ function follow(read: () => string, before: string, start: number, text: string,
       // not an edit after the stretch; it was before it if everything from the stretch on is unchanged
       const rest = known.length - at;
       at = now.length >= rest && now.slice(now.length - rest) === known.slice(at) ? now.length - rest : null;
-      if (at === null) stop();
+      if (at === null) release();
     }
     known = now;
   };
   const stop = watch(sync);
+  const release = (): void => {
+    at = null;
+    stop();
+  };
   return {
+    release,
     start: () => (sync(), at),
     rewrite: (next) => {
       if (at === null) return;
-      known = known.slice(0, at) + next + known.slice(at + length);
+      known = known.slice(0, at) + plainSpaces(next) + known.slice(at + length);
       length = next.length;
     },
   };
@@ -153,7 +164,8 @@ function insertIntoField(field: HTMLInputElement | HTMLTextAreaElement, text: st
       return current.slice(glue.length, current.length - tail.length);
     },
     replace: (next) => put(glue + next + tail),
-    undo: () => put(""),
+    undo: () => put("") && (stretch.release(), true),
+    release: stretch.release,
   };
 }
 
@@ -187,8 +199,8 @@ function insertIntoEditable(target: HTMLElement, text: string, saved?: Range | n
     range.selectNodeContents(target);
     range.collapse(false);
   }
-  const before = plainSpaces(textBefore(target, range));
-  const after = plainSpaces(textAfter(target, range));
+  const before = textBefore(target, range);
+  const after = textAfter(target, range);
   const glue = needsSpace(before) ? " " : "";
   const tail = needsSpaceAfter(after) ? " " : "";
   let current = glue + text + tail;
@@ -224,7 +236,7 @@ function insertIntoEditable(target: HTMLElement, text: string, saved?: Range | n
   selection.removeAllRanges();
   selection.addRange(range);
   type(current);
-  const stretch = follow(() => plainSpaces(target.textContent ?? ""), before, before.length, current, after, (onEdit) => {
+  const stretch = follow(() => target.textContent ?? "", before, before.length, current, after, (onEdit) => {
     // editors that do their own typing fire no input event
     const observer = new MutationObserver(onEdit);
     observer.observe(target, { subtree: true, childList: true, characterData: true });
@@ -242,7 +254,7 @@ function insertIntoEditable(target: HTMLElement, text: string, saved?: Range | n
     if (typeof sel.modify !== "function") return false;
     const caret = sel.getRangeAt(0).cloneRange();
     for (let i = 0; i < current.length; i++) sel.modify("extend", "backward", "character");
-    if (plainSpaces(sel.toString()) === current) return true;
+    if (plainSpaces(sel.toString()) === plainSpaces(current)) return true;
     sel.removeAllRanges();
     sel.addRange(caret);
     return false;
@@ -260,7 +272,8 @@ function insertIntoEditable(target: HTMLElement, text: string, saved?: Range | n
       return current.slice(glue.length, current.length - tail.length);
     },
     replace: (next) => put(glue + next + tail),
-    undo: () => put(""),
+    undo: () => put("") && (stretch.release(), true),
+    release: stretch.release,
   };
 }
 
