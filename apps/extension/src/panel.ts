@@ -2,6 +2,8 @@ import { fetchServerInfo, type ServerInfo, type SignRecognitionResult, type Tran
 import { defineElements } from "@opensli/web";
 import { DEFAULT_SETTINGS, type FieldCommand, type FieldResult, type PanelRequest, type Pending, type Settings, type SignThis, type Target, type ToggleSigning } from "./messages.js";
 
+const RETRY_MS = 5000;
+
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 if (new URLSearchParams(location.search).has("grant")) {
@@ -31,6 +33,7 @@ async function main(): Promise<void> {
   const grant = $<HTMLButtonElement>("grant");
   const language = $<HTMLSelectElement>("language");
   const serverField = $<HTMLInputElement>("server");
+  const tokenField = $<HTMLInputElement>("token");
   const serverStatus = $("server-status");
   const interpret = $<HTMLInputElement>("interpret");
   const continuous = $<HTMLInputElement>("continuous");
@@ -41,10 +44,18 @@ async function main(): Promise<void> {
 
   const settings: Settings = { ...DEFAULT_SETTINGS, ...((await chrome.storage.local.get("settings")).settings as Partial<Settings> | undefined) };
   let server: ServerInfo | null = null;
+  /** why there is none, in words for the user */
+  let serverError = "";
+  const headers = (): Record<string, string> => (settings.token ? { authorization: `Bearer ${settings.token}` } : {});
 
   const say = (text: string) => {
     notice.textContent = text;
     notice.hidden = !text;
+  };
+
+  /** a status line is read out when it is set, so not again for the same words */
+  const tell = (text: string) => {
+    if (serverStatus.textContent !== text) serverStatus.textContent = text;
   };
 
   /** Reflect the settings (and what the server can do) onto the two elements. */
@@ -53,7 +64,10 @@ async function main(): Promise<void> {
     const base = settings.server.replace(/\/$/, "");
     const recognizes = server?.recognition.some((r) => r.language === lang) ?? false;
     const synthesizes = server?.synthesis.some((s) => s.language === lang) ?? false;
-    for (const el of [signIn, signOut]) el.setAttribute("lang", lang);
+    for (const el of [signIn, signOut]) {
+      el.setAttribute("lang", lang);
+      el.headers = headers();
+    }
     signIn.toggleAttribute("continuous", settings.continuous);
     signIn.toggleAttribute("interpret", settings.interpret && !!server?.interpretation && recognizes);
     interpret.disabled = !server?.interpretation || !recognizes;
@@ -72,23 +86,41 @@ async function main(): Promise<void> {
       signOut.setAttribute("engine", "fingerspell");
       signOut.removeAttribute("server");
     }
-    if (!base) serverStatus.textContent = lang === "ase" ? "No server: fingerspelling only." : "This language needs an OpenSLI server.";
-    else if (!server) serverStatus.textContent = "Could not reach that server.";
+    if (!base) tell(lang === "ase" ? "No server: fingerspelling only." : "This language needs an OpenSLI server.");
+    else if (!server) tell(serverError);
     else {
       const parts = [recognizes ? "reads signs" : "", synthesizes ? "signs back" : "", server.interpretation ? "writes sentences" : ""].filter(Boolean);
-      serverStatus.textContent = parts.length ? `Connected: ${parts.join(", ")}.` : "Connected, but it has no engine for this language.";
+      tell(parts.length ? `Connected: ${parts.join(", ")}.` : "Connected, but it has no engine for this language.");
     }
   }
 
   let connection = 0;
-  async function connect(): Promise<void> {
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  /** `again`: nobody asked for this attempt, so it neither says "Connecting…" nor interrupts someone signing. */
+  async function connect(again = false): Promise<void> {
     const mine = ++connection;
+    clearTimeout(retry);
+    const later = () => (retry = setTimeout(() => void connect(true), RETRY_MS));
+    // a new engine would stop someone who is signing: wait until they are done
+    const signing = () => again && signIn.listening;
+    if (signing()) return void later();
     server = null;
     const base = settings.server.replace(/\/$/, "");
     if (base) {
-      serverStatus.textContent = "Connecting…";
-      const info = await fetchServerInfo({ baseUrl: base }).catch(() => null);
+      if (!again) tell("Connecting…");
+      let info: ServerInfo | null = null;
+      let mayPass = false;
+      try {
+        info = await fetchServerInfo({ baseUrl: base, headers: headers(), timeoutMs: 5000 });
+      } catch (e) {
+        const { status, message } = e as Error & { status?: number };
+        // the server's own refusal (a missing token, say) is for the user to fix
+        mayPass = status === undefined || status >= 500;
+        serverError = mayPass ? "Could not reach that server. It is tried again every few seconds." : message;
+      }
       if (mine !== connection) return; // the setting changed while this was on its way
+      if (mayPass || signing()) later();
+      if (signing()) return;
       server = info;
     }
     apply();
@@ -96,21 +128,26 @@ async function main(): Promise<void> {
 
   language.value = settings.language;
   serverField.value = settings.server;
+  tokenField.value = settings.token;
   interpret.checked = settings.interpret;
   continuous.checked = settings.continuous;
   rate.value = String(settings.rate);
   const save = async (reconnect: boolean) => {
     settings.language = language.value;
     settings.server = serverField.value.trim();
+    settings.token = tokenField.value.trim();
     settings.interpret = interpret.checked;
     settings.continuous = continuous.checked;
     settings.rate = Number(rate.value);
     await chrome.storage.local.set({ settings });
-    if (reconnect) await connect();
-    else apply();
+    if (reconnect) {
+      signIn.stop(); // it would go on asking the old server
+      await connect();
+    } else apply();
   };
   language.addEventListener("change", () => void save(false));
   serverField.addEventListener("change", () => void save(true));
+  tokenField.addEventListener("change", () => void save(true));
   interpret.addEventListener("change", () => void save(false));
   continuous.addEventListener("change", () => void save(false));
 
@@ -198,8 +235,7 @@ async function main(): Promise<void> {
   $("shortcut").hidden = !shortcut;
   $("shortcut").textContent = `${shortcut} starts and stops signing from any page.`;
 
-  await connect();
-  await showTarget();
+  await Promise.all([connect(), showTarget()]);
   // the panel may have been opened by one of them before it could listen; an old request must not turn the camera on
   const pending = (await chrome.storage.session.get("pending")).pending as Pending | undefined;
   if (pending && Date.now() - pending.at < 10_000) obey(pending.message);

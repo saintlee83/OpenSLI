@@ -52,6 +52,9 @@
         <label>OpenSLI server <small>(for whole signs; leave empty to fingerspell only)</small>
           <input id="server" type="url" placeholder="http://127.0.0.1:8200" autocomplete="off" spellcheck="false" />
         </label>
+        <label>Access token <small>(if the server asks for one)</small>
+          <input id="token" type="password" autocomplete="off" spellcheck="false" />
+        </label>
         <p id="server-status" role="status"></p>
         <label class="check"><input type="checkbox" id="interpret" /> Turn glosses into a sentence</label>
         <label class="check"><input type="checkbox" id="continuous" /> Keep listening after each utterance</label>

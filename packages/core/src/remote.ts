@@ -61,7 +61,7 @@ export function packFrame(frame: SignFrame): SignFrame {
 
 const named = (name: string, message: string) => Object.assign(new Error(message), { name });
 
-/** Rejects with a `TimeoutError` when the server takes too long and a `NetworkError` when it cannot be reached. */
+/** Rejects with a `TimeoutError` when the server takes too long, a `NetworkError` when it cannot be reached, and an error with its `status` when it refuses. */
 async function call<T>(o: RemoteOptions, path: string, init?: RequestInit): Promise<T> {
   const timeoutMs = o.timeoutMs ?? 30_000;
   const timeout = AbortSignal.timeout(timeoutMs);
@@ -90,7 +90,7 @@ async function exchange<T>(o: RemoteOptions, path: string, init: RequestInit): P
     } catch {
       // not JSON; keep the status text
     }
-    throw new Error(`OpenSLI server ${res.status}: ${detail}`);
+    throw Object.assign(new Error(`OpenSLI server ${res.status}: ${detail}`), { status: res.status });
   }
   return (await res.json()) as T;
 }

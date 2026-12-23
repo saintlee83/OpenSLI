@@ -65,10 +65,12 @@ export interface Settings {
   language: string;
   /** OpenSLI server URL; empty for none (fingerspelling in the panel only) */
   server: string;
+  /** sent to the server as a bearer token; empty for none */
+  token: string;
   interpret: boolean;
   continuous: boolean;
   /** how fast text is signed back, 1 = as synthesized */
   rate: number;
 }
 
-export const DEFAULT_SETTINGS: Settings = { language: "ase", server: "", interpret: false, continuous: true, rate: 1 };
+export const DEFAULT_SETTINGS: Settings = { language: "ase", server: "", token: "", interpret: false, continuous: true, rate: 1 };
