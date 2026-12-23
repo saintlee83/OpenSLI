@@ -70,6 +70,17 @@ describe("<sli-input>", () => {
     expect([status.textContent, button.textContent, camera.on]).toEqual(["the server is busy", "Start signing", false]);
   });
 
+  it("lets a second press give up on a reading that does not come", async () => {
+    const { el, camera, button, status } = make(() => new Promise(() => {}));
+    await el.start();
+    camera.sign();
+    button.click();
+    await settle();
+    expect([status.textContent, button.textContent, camera.on]).toEqual(["Reading…", "Stop", false]);
+    button.click();
+    expect([status.textContent, button.textContent, el.listening]).toEqual(["Camera off", "Start signing", false]);
+  });
+
   it("shows the camera as off after a failed reading that was the only one", async () => {
     const { el, camera, button, status } = make(() => Promise.reject(new Error("the server is busy")), false);
     await el.start();

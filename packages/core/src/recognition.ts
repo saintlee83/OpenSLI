@@ -90,6 +90,11 @@ export class SignRecognition {
     return this.running;
   }
 
+  /** frames are being watched; false while `listening` only for an utterance that is still being read */
+  get watching(): boolean {
+    return this.unsubscribe !== null;
+  }
+
   on<K extends keyof SignRecognitionEvents>(type: K, listener: Listener<SignRecognitionEvents[K]>): () => void {
     let set = this.listeners.get(type);
     if (!set) this.listeners.set(type, (set = new Set()));
