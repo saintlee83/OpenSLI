@@ -1,3 +1,4 @@
+import { msg } from "./i18n.js";
 import type { FieldFocused, FieldResult, PanelRequest, Pending, SignThis, TabPressed, Target, ToggleSigning } from "./messages.js";
 
 /**
@@ -27,7 +28,7 @@ const MAX_SIGN = 500;
 
 chrome.runtime.onInstalled.addListener(() => {
   void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
-  chrome.contextMenus.create({ id: "opensli-sign", title: "Sign this", contexts: ["selection"] });
+  chrome.contextMenus.create({ id: "opensli-sign", title: msg("signThis"), contexts: ["selection"] });
 });
 
 /** Open the side panel (that needs the user gesture, so it comes first and is not awaited) and tell it what to do. */
@@ -54,9 +55,9 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 
 function hostOf(url: string | undefined): string {
   try {
-    return new URL(url ?? "").host || (url ?? "an embedded frame");
+    return new URL(url ?? "").host || (url ?? msg("embeddedFrame"));
   } catch {
-    return "an embedded frame";
+    return msg("embeddedFrame");
   }
 }
 
@@ -111,17 +112,17 @@ chrome.runtime.onMessage.addListener((message: FieldFocused | TabPressed | Panel
       try {
         return (await chrome.tabs.sendMessage(field.tabId, command, { frameId: field.frameId })) as FieldResult;
       } catch {
-        return { ok: false, reason: "That page cannot be typed into (reload it if it was open before the extension was installed)." };
+        return { ok: false, reason: msg("pageClosed") };
       }
     };
     void (async (): Promise<FieldResult> => {
       if (command.type === "opensli:replace" || command.type === "opensli:undo") {
         // the panel only ever corrects its last result, so this goes where that one went
         const inserted = await getInserted();
-        return inserted ? send(inserted) : { ok: false, reason: "That result was not typed anywhere." };
+        return inserted ? send(inserted) : { ok: false, reason: msg("notTyped") };
       }
       const [field, target] = await Promise.all([getField(), currentTarget(panelIsTab)]);
-      const result: FieldResult = field && target ? await send(field) : { ok: false, reason: "Click a text field on the page first." };
+      const result: FieldResult = field && target ? await send(field) : { ok: false, reason: msg("clickField") };
       if (command.type !== "opensli:insert") return result;
       // a result that went nowhere must not let its correction reach an older one
       if (result.ok && field) await chrome.storage.session.set({ [INSERTED_KEY]: field });

@@ -1,10 +1,15 @@
 import { fetchServerInfo, type ServerInfo, type SignRecognitionResult, type Transcript } from "@opensli/core";
 import { defineElements } from "@opensli/web";
+import { msg } from "./i18n.js";
 import { DEFAULT_SETTINGS, type FieldCommand, type FieldResult, type PanelRequest, type Pending, type Settings, type SignThis, type Target, type ToggleSigning } from "./messages.js";
 
 const RETRY_MS = 5000;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+document.documentElement.lang = msg("lang"); // <sli-input> and <sli-output> go by it
+for (const el of document.querySelectorAll<HTMLElement>("[data-i18n]")) el.textContent = msg(el.dataset.i18n as Parameters<typeof msg>[0]);
+for (const el of document.querySelectorAll<HTMLElement>("[data-i18n-label]")) el.ariaLabel = msg(el.dataset.i18nLabel as Parameters<typeof msg>[0]);
 
 if (new URLSearchParams(location.search).has("grant")) {
   // Chrome does not show the camera prompt inside a side panel; this page, opened as a tab, asks once
@@ -15,10 +20,10 @@ if (new URLSearchParams(location.search).has("grant")) {
     .getUserMedia({ video: true })
     .then((stream) => {
       stream.getTracks().forEach((t) => t.stop());
-      status.textContent = "The camera is allowed. Close this tab and press “Start signing” in the side panel.";
+      status.textContent = msg("grantDone");
     })
     .catch(() => {
-      status.textContent = "The camera was not allowed. Use the camera icon in the address bar to allow it, then reload this tab.";
+      status.textContent = msg("grantDenied");
     });
 } else {
   defineElements();
@@ -86,11 +91,11 @@ async function main(): Promise<void> {
       signOut.setAttribute("engine", "fingerspell");
       signOut.removeAttribute("server");
     }
-    if (!base) tell(lang === "ase" ? "No server: fingerspelling only." : "This language needs an OpenSLI server.");
+    if (!base) tell(msg(lang === "ase" ? "noServer" : "needsServer"));
     else if (!server) tell(serverError);
     else {
-      const parts = [recognizes ? "reads signs" : "", synthesizes ? "signs back" : "", server.interpretation ? "writes sentences" : ""].filter(Boolean);
-      tell(parts.length ? `Connected: ${parts.join(", ")}.` : "Connected, but it has no engine for this language.");
+      const parts = [recognizes ? msg("readsSigns") : "", synthesizes ? msg("signsBack") : "", server.interpretation ? msg("writesSentences") : ""].filter(Boolean);
+      tell(parts.length ? msg("connected", parts.join(", ")) : msg("connectedNothing"));
     }
   }
 
@@ -107,7 +112,7 @@ async function main(): Promise<void> {
     server = null;
     const base = settings.server.replace(/\/$/, "");
     if (base) {
-      if (!again) tell("Connecting…");
+      if (!again) tell(msg("connecting"));
       let info: ServerInfo | null = null;
       let mayPass = false;
       try {
@@ -116,7 +121,7 @@ async function main(): Promise<void> {
         const { status, message } = e as Error & { status?: number };
         // the server's own refusal (a missing token, say) is for the user to fix
         mayPass = status === undefined || status >= 500;
-        serverError = mayPass ? "Could not reach that server. It is tried again every few seconds." : message;
+        serverError = mayPass ? msg("unreachable") : message;
       }
       if (mine !== connection) return; // the setting changed while this was on its way
       if (mayPass || signing()) later();
@@ -161,8 +166,8 @@ async function main(): Promise<void> {
     // helps write the sentence; the field's label only, not the page: a title can say whose mail is open
     if (target) signIn.setAttribute("context", `a field labelled "${target.label}"`);
     else signIn.removeAttribute("context");
-    const where = target?.frame ? ` in a frame from ${target.frame}` : "";
-    targetLine.textContent = target ? `Typing into “${target.label}”${where}${target.title ? ` — ${target.title}` : ""}` : "Click a text field on the page, then sign.";
+    const where = target?.frame ? msg("inFrame", target.frame) : "";
+    targetLine.textContent = target ? `${msg("typingInto", target.label)}${where}${target.title ? ` — ${target.title}` : ""}` : msg("noField");
   }
   chrome.storage.session.onChanged.addListener(() => void showTarget());
   chrome.tabs.onActivated.addListener(() => void showTarget());
@@ -171,8 +176,8 @@ async function main(): Promise<void> {
   });
 
   async function field(command: FieldCommand): Promise<void> {
-    const result = await ask<FieldResult>({ type: "opensli:field-command", command }).catch((): FieldResult => ({ ok: false, reason: "The extension was reloaded; reopen this panel." }));
-    say(result.ok ? "" : (result.reason ?? "That did not work."));
+    const result = await ask<FieldResult>({ type: "opensli:field-command", command }).catch((): FieldResult => ({ ok: false, reason: msg("reloaded") }));
+    say(result.ok ? "" : (result.reason ?? msg("failed")));
   }
   signIn.addEventListener("result", (e) => {
     const result = (e as CustomEvent<SignRecognitionResult>).detail;
@@ -208,7 +213,7 @@ async function main(): Promise<void> {
   }
   function showPlayback(): void {
     pause.disabled = !signOut.speaking;
-    pause.textContent = signOut.paused ? "Continue" : "Pause";
+    pause.textContent = msg(signOut.paused ? "continue" : "pause");
   }
   for (const type of ["start", "end", "error"]) signOut.addEventListener(type, showPlayback);
   $("again").addEventListener("click", play);
@@ -233,7 +238,7 @@ async function main(): Promise<void> {
   chrome.runtime.onMessage.addListener(obey);
   const shortcut = (await chrome.commands.getAll()).find((c) => c.name === "toggle-signing")?.shortcut;
   $("shortcut").hidden = !shortcut;
-  $("shortcut").textContent = `${shortcut} starts and stops signing from any page.`;
+  $("shortcut").textContent = msg("shortcut", shortcut ?? "");
 
   await Promise.all([connect(), showTarget()]);
   // the panel may have been opened by one of them before it could listen; an old request must not turn the camera on

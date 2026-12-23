@@ -20,6 +20,9 @@ lexicon; which of the two an utterance is, it works out by itself. A server that
 yet is found once it is, and one that asks for a token gets the **Access token** of the settings,
 which is kept where web pages and the extension's scripts in them cannot read it.
 
+The panel speaks Korean or English, whichever the browser is in; its texts are in
+`public/_locales`.
+
 ## Build and load
 
 ```bash

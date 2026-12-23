@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "noEmit": true, "types": ["chrome"] },
+  "compilerOptions": { "noEmit": true, "resolveJsonModule": true, "types": ["chrome"] },
   "include": ["src"]
 }
