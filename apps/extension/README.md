@@ -16,7 +16,9 @@ Sign into any text field on any site, and have selected text signed back.
 Without a server the panel reads and produces ASL fingerspelling on its own. With an
 [OpenSLI server](../../server) set in the panel's settings it also reads whole signs (ASL or
 Korean Sign Language, whatever the server has models for) and signs back from the server's
-lexicon; which of the two an utterance is, it works out by itself.
+lexicon; which of the two an utterance is, it works out by itself. A server that is not running
+yet is found once it is, and one that asks for a token gets the **Access token** of the settings,
+which is kept where web pages and the extension's scripts in them cannot read it.
 
 ## Build and load
 

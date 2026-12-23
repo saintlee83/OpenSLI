@@ -105,6 +105,8 @@ export class SliInputElement extends HTMLElement {
   cameraOptions: HolisticCameraOptions = {};
   /** set before `start()` to read frames from something other than the camera (a recording, another landmark model) */
   source: FrameSource | null = null;
+  /** sent with every request to the server, e.g. an `authorization` it asks for; taken up at the next `start()` */
+  headers: Record<string, string> = {};
   /** set to type into something `for` cannot name (an element in another shadow root, say) */
   targetElement: TextTarget | null = null;
 
@@ -214,6 +216,7 @@ export class SliInputElement extends HTMLElement {
     const remote = () =>
       new RemoteRecognizer([lang], {
         baseUrl: this.getAttribute("server") ?? "",
+        headers: this.headers,
         mode: this.getAttribute("mode") === "word" ? "word" : "continuous",
         interpret: this.hasAttribute("interpret"),
         context: () => this.getAttribute("context") ?? undefined,
@@ -339,7 +342,11 @@ export class SliInputElement extends HTMLElement {
       // the sentence was the server's; ask it again with the corrected glosses
       this.setState(this.listening ? "listening" : "idle", "Rewriting…");
       try {
-        text = (await interpretGlosses(reading.tokens, transcript.language, { baseUrl: this.getAttribute("server") ?? "", context: this.getAttribute("context") ?? undefined })).text;
+        text = (await interpretGlosses(reading.tokens, transcript.language, {
+          baseUrl: this.getAttribute("server") ?? "",
+          headers: this.headers,
+          context: this.getAttribute("context") ?? undefined,
+        })).text;
         transcript.interpreted = true;
       } catch (e) {
         transcript.interpreted = false;
@@ -465,6 +472,8 @@ export class SliOutputElement extends HTMLElement {
 
   /** set to supply your own engine instead of the `engine` attribute's */
   engine: SynthesisEngine | null = null;
+  /** sent with every request to the server, e.g. an `authorization` it asks for */
+  headers: Record<string, string> = {};
 
   private synthesis: SignSynthesis | null = null;
   private synthesisKey = "";
@@ -520,12 +529,12 @@ export class SliOutputElement extends HTMLElement {
       if (this.lang !== "ase") throw new Error(`Fingerspelling in the page is available for ASL (ase), not ${this.lang}.`);
       return new FingerspellSynthesizer();
     }
-    if (kind === "remote") return new RemoteSynthesizer([this.lang], { baseUrl: this.getAttribute("server") ?? "" });
+    if (kind === "remote") return new RemoteSynthesizer([this.lang], { baseUrl: this.getAttribute("server") ?? "", headers: this.headers });
     throw new Error(`Unknown engine "${kind}" (fingerspell or remote).`);
   }
 
   private ensure(): SignSynthesis {
-    const key = `${this.lang}|${this.getAttribute("engine")}|${this.getAttribute("server")}`;
+    const key = `${this.lang}|${this.getAttribute("engine")}|${this.getAttribute("server")}|${JSON.stringify(this.headers)}`;
     // one synthesis (and so one queue) for as long as the language and engine stay the same
     if (!this.synthesis || key !== this.synthesisKey || this.engine !== this.synthesisEngine) {
       this.synthesis?.cancel();

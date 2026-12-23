@@ -123,7 +123,10 @@ uv run --extra dev pytest        # uses fake engines; no models needed
 - One utterance is read at a time per model; up to three more wait, and further requests get 503
   with `Retry-After` until one finishes.
 - Captures are landmarks, not video, and are not written to disk or logged.
-- There is no authentication. Bind to localhost or put it behind something that has it.
+- There is no authentication. Bind to localhost or put it behind something that has it. The
+  extension sends its **Access token** setting as `Authorization: Bearer …`, and so do
+  `<sli-input>` and `<sli-output>` with `headers` set. What is in front has to let `OPTIONS`
+  requests through without it: browsers ask those before the real request and send no token.
 - Browsers may call it only from pages on this machine, from browser extensions, and from the
   sites in `[server] cors_origins`; other sites' pages get 403, and a body that is not
   `application/json` gets 415, so a page cannot reach the engines without the browser asking first.

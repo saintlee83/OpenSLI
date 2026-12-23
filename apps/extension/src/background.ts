@@ -19,6 +19,9 @@ const setField = (field: Field) => chrome.storage.session.set({ [SESSION_KEY]: f
 const INSERTED_KEY = "inserted";
 const getInserted = async (): Promise<Field | null> => ((await chrome.storage.session.get(INSERTED_KEY))[INSERTED_KEY] as Field | undefined) ?? null;
 
+// the settings hold the server's access token; by default the content scripts in every page could read them
+void chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
+
 /** what a server signs in one request (docs/PROTOCOL.md) */
 const MAX_SIGN = 500;
 
