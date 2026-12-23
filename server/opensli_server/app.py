@@ -117,6 +117,12 @@ def create_app(
         for t in value:
             if not isinstance(t, dict) or not isinstance(t.get("gloss"), str) or not t["gloss"]:
                 raise HTTPException(400, "tokens: each token needs a `gloss`")
+            alternatives = t.get("alternatives") or []
+            if not isinstance(alternatives, list) or not all(
+                isinstance(a, dict) and isinstance(a.get("gloss"), str) and isinstance(a.get("confidence"), (int, float))
+                for a in alternatives
+            ):
+                raise HTTPException(400, "tokens: each of `alternatives` needs a `gloss` and a `confidence`")
         return value
 
     async def interpreted(tokens: list[dict], language: str, context: str | None) -> str:

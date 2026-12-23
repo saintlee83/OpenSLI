@@ -3,7 +3,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from opensli_server.app import create_app
-from opensli_server.config import Config
+from opensli_server.config import Config, load
 from opensli_server.frames import (
     FACE_V2, LEFT_HAND, POSE, RIGHT_HAND, CaptureError, capture_to_landmarks, landmarks_to_frames, resample,
 )
@@ -205,6 +205,17 @@ def test_other_sites_cannot_use_the_engines():
     assert listed.post("/v1/synthesize", json=ok, headers={"origin": "https://evil.example"}).status_code == 200
 
 
+def test_a_configuration_that_was_named_has_to_be_there(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("OPENSLI_CONFIG", raising=False)
+    assert load() == Config()  # nothing named, nothing there: a server with no engines
+    with pytest.raises(FileNotFoundError, match="typo.toml"):
+        load("typo.toml")
+    monkeypatch.setenv("OPENSLI_CONFIG", "typo.toml")
+    with pytest.raises(FileNotFoundError, match="typo.toml"):
+        load()
+
+
 def test_interpret_needs_a_language_model():
     c, _ = client()
     r = c.post("/v1/interpret", json={"language": "ase", "tokens": [{"gloss": "go"}]})
@@ -212,6 +223,9 @@ def test_interpret_needs_a_language_model():
     c, _ = client(FakeInterpreter())
     assert c.post("/v1/interpret", json={"language": "ase", "tokens": [{"gloss": "go"}]}).json() == {"text": "I am going to the store."}
     assert c.post("/v1/interpret", json={"language": "ase", "tokens": []}).status_code == 400
+    for alternatives in ([{"gloss": "shop"}], [{"confidence": 0.1}], ["shop"], "shop"):
+        r = c.post("/v1/interpret", json={"language": "ase", "tokens": [{"gloss": "store", "alternatives": alternatives}]})
+        assert r.status_code == 400 and "alternatives" in r.json()["detail"]
 
 
 def test_tokens_are_rendered_for_the_model_with_confidence_and_alternatives():
