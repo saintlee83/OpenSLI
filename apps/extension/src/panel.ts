@@ -34,6 +34,7 @@ async function main(): Promise<void> {
   const serverStatus = $("server-status");
   const interpret = $<HTMLInputElement>("interpret");
   const continuous = $<HTMLInputElement>("continuous");
+  const rate = $<HTMLSelectElement>("rate");
 
   // the landmark model ships inside the extension
   signIn.cameraOptions = { locateFile: (file) => chrome.runtime.getURL(`mediapipe/${file}`) };
@@ -56,6 +57,7 @@ async function main(): Promise<void> {
     signIn.toggleAttribute("continuous", settings.continuous);
     signIn.toggleAttribute("interpret", settings.interpret && !!server?.interpretation && recognizes);
     interpret.disabled = !server?.interpretation || !recognizes;
+    signOut.setAttribute("rate", String(settings.rate));
     if (recognizes) {
       signIn.setAttribute("engine", "auto");
       signIn.setAttribute("server", base);
@@ -96,11 +98,13 @@ async function main(): Promise<void> {
   serverField.value = settings.server;
   interpret.checked = settings.interpret;
   continuous.checked = settings.continuous;
+  rate.value = String(settings.rate);
   const save = async (reconnect: boolean) => {
     settings.language = language.value;
     settings.server = serverField.value.trim();
     settings.interpret = interpret.checked;
     settings.continuous = continuous.checked;
+    settings.rate = Number(rate.value);
     await chrome.storage.local.set({ settings });
     if (reconnect) await connect();
     else apply();
@@ -147,22 +151,43 @@ async function main(): Promise<void> {
   // --- "Sign this" from the page's context menu ---
   const out = $("out");
   const outText = $("out-text");
-  function sign(text: string): void {
+  const pause = $<HTMLButtonElement>("pause");
+  function play(): void {
+    signOut.cancel();
+    signOut.speak(outText.textContent ?? "");
+    showPlayback();
+  }
+  function sign({ text, cut }: SignThis): void {
     out.hidden = false;
     outText.textContent = text;
-    signOut.cancel();
-    signOut.speak(text);
+    $("out-cut").hidden = !cut;
+    play();
   }
+  function showPlayback(): void {
+    pause.disabled = !signOut.speaking;
+    pause.textContent = signOut.paused ? "Continue" : "Pause";
+  }
+  for (const type of ["start", "end", "error"]) signOut.addEventListener(type, showPlayback);
+  $("again").addEventListener("click", play);
+  pause.addEventListener("click", () => {
+    if (signOut.paused) signOut.resume();
+    else signOut.pause();
+    showPlayback();
+  });
+  rate.addEventListener("change", async () => {
+    await save(false);
+    if (signOut.speaking) play(); // from the start: a new speed is chosen because something was missed
+  });
   chrome.runtime.onMessage.addListener((message: SignThis) => {
     if (message?.type !== "opensli:sign") return;
     void chrome.storage.session.remove("pendingSign");
-    sign(message.text);
+    sign(message);
   });
 
   await connect();
   await showTarget();
   // the panel may have been opened by "Sign this" before it could listen
-  const pending = (await chrome.storage.session.get("pendingSign")).pendingSign as string | undefined;
+  const pending = (await chrome.storage.session.get("pendingSign")).pendingSign as SignThis | undefined;
   if (pending) {
     await chrome.storage.session.remove("pendingSign");
     sign(pending);

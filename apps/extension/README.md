@@ -6,7 +6,9 @@ Sign into any text field on any site, and have selected text signed back.
   side panel and sign. When you lower your hands, what you signed is typed into that field at
   its caret. Under the camera the panel offers other readings and an undo; picking one replaces
   the text in the page.
-- Select text on a page, right-click, **Sign this**: the panel signs it.
+- Select text on a page, right-click, **Sign this**: the panel signs it. **Again**, **Pause** and
+  the speed are under it. Of a selection over 500 characters the beginning is signed, and the
+  panel says so.
 
 Without a server the panel reads and produces ASL fingerspelling on its own. With an
 [OpenSLI server](../../server) set in the panel's settings it also reads whole signs (ASL or

@@ -19,6 +19,9 @@ const setField = (field: Field) => chrome.storage.session.set({ [SESSION_KEY]: f
 const INSERTED_KEY = "inserted";
 const getInserted = async (): Promise<Field | null> => ((await chrome.storage.session.get(INSERTED_KEY))[INSERTED_KEY] as Field | undefined) ?? null;
 
+/** what a server signs in one request (docs/PROTOCOL.md) */
+const MAX_SIGN = 500;
+
 chrome.runtime.onInstalled.addListener(() => {
   void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
   chrome.contextMenus.create({ id: "opensli-sign", title: "Sign this", contexts: ["selection"] });
@@ -26,12 +29,15 @@ chrome.runtime.onInstalled.addListener(() => {
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId !== "opensli-sign" || !info.selectionText) return;
-  const text = info.selectionText.trim().slice(0, 500);
+  const all = info.selectionText.trim();
+  const cut = all.length > MAX_SIGN;
+  // cut between words: part of a word would be signed as another one
+  const text = cut ? all.slice(0, MAX_SIGN).replace(/\s+\S*$/, "") : all;
   // opening the panel needs the user gesture, so it comes first and is not awaited
   if (tab?.windowId !== undefined) void chrome.sidePanel.open({ windowId: tab.windowId });
+  const message: SignThis = { type: "opensli:sign", text, cut };
   // the panel may still be loading: it asks for this when it is ready
-  void chrome.storage.session.set({ pendingSign: text });
-  const message: SignThis = { type: "opensli:sign", text };
+  void chrome.storage.session.set({ pendingSign: message });
   chrome.runtime.sendMessage(message).catch(() => {});
 });
 

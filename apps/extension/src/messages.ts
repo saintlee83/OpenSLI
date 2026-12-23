@@ -43,6 +43,8 @@ export interface Target {
 export interface SignThis {
   type: "opensli:sign";
   text: string;
+  /** the selection was longer than can be signed at once; `text` is its beginning */
+  cut: boolean;
 }
 
 export interface Settings {
@@ -51,6 +53,8 @@ export interface Settings {
   server: string;
   interpret: boolean;
   continuous: boolean;
+  /** how fast text is signed back, 1 = as synthesized */
+  rate: number;
 }
 
-export const DEFAULT_SETTINGS: Settings = { language: "ase", server: "", interpret: false, continuous: true };
+export const DEFAULT_SETTINGS: Settings = { language: "ase", server: "", interpret: false, continuous: true, rate: 1 };
