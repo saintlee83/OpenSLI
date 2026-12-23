@@ -44,8 +44,9 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId !== "opensli-sign" || !info.selectionText) return;
   const all = info.selectionText.trim();
   const cut = all.length > MAX_SIGN;
-  // cut between words: part of a word would be signed as another one
-  const text = cut ? all.slice(0, MAX_SIGN).replace(/\s+\S*$/, "") : all;
+  // cut between words: part of a word would be signed as another one. The character after the limit
+  // is looked at too, because a word that ends right there is whole
+  const text = cut ? all.slice(0, MAX_SIGN + 1).replace(/\s+\S*$/, "").slice(0, MAX_SIGN) : all;
   askPanel(tab?.windowId, { type: "opensli:sign", text, cut });
 });
 
