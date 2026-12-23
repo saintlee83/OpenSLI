@@ -59,6 +59,15 @@ function exec(target: Element, command: "insertText" | "delete", value?: string)
   }
 }
 
+/**
+ * Offer an edit to the editor as the browser announces one; true when it took it upon itself.
+ * Lexical has to be asked: it puts back a word that is taken out of its page without asking.
+ */
+function offer(target: HTMLElement, text: string): boolean {
+  const event = new InputEvent("beforeinput", { bubbles: true, cancelable: true, inputType: text ? "insertText" : "deleteContentBackward", data: text || null });
+  return !target.dispatchEvent(event);
+}
+
 function setValue(field: HTMLInputElement | HTMLTextAreaElement, value: string): void {
   // set through the prototype so that React-style value tracking notices
   const proto = field instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
@@ -185,6 +194,16 @@ function textAfter(target: HTMLElement, range: Range): string {
   return probe.toString();
 }
 
+/** What stands right beside `range` in its line; at the edge of a paragraph that is a line break, or nothing. */
+function beside(selection: Selection, range: Range, side: "backward" | "forward"): string {
+  const caret = range.cloneRange();
+  caret.collapse(side === "backward");
+  selection.removeAllRanges();
+  selection.addRange(caret);
+  selection.modify("extend", side, "character");
+  return selection.toString();
+}
+
 function insertIntoEditable(target: HTMLElement, text: string, saved?: Range | null): InsertedText | null {
   const doc = target.ownerDocument;
   const selection = doc.getSelection();
@@ -201,25 +220,28 @@ function insertIntoEditable(target: HTMLElement, text: string, saved?: Range | n
   }
   const before = textBefore(target, range);
   const after = textAfter(target, range);
-  const glue = needsSpace(before) ? " " : "";
-  const tail = needsSpaceAfter(after) ? " " : "";
+  target.focus({ preventScroll: true });
+  // the text before the caret says nothing of where a line starts
+  const seen = typeof selection.modify === "function";
+  const glue = needsSpace(seen ? beside(selection, range, "backward") : before) ? " " : "";
+  const tail = needsSpaceAfter(seen ? beside(selection, range, "forward") : after) ? " " : "";
   let current = glue + text + tail;
 
   /** type `next` over the current selection, through the editor if it will take it */
   const type = (next: string): void => {
-    const before = target.textContent ?? "";
-    const selected = doc.getSelection()?.toString() ?? "";
-    // editors (ProseMirror, Lexical, Slate, Draft) handle the editing command as they do typing
-    if (exec(target, next ? "insertText" : "delete", next)) {
-      const changed = (target.textContent ?? "") !== before;
-      // typing the selected text over itself changes nothing but collapses the selection
-      if (changed || (selected === next && doc.getSelection()?.isCollapsed)) return;
-    }
+    if (!next && offer(target, next)) return;
+    // editors (ProseMirror, Lexical, Slate, Draft) handle the editing command as they do typing; the
+    // text itself does not tell whether one did: Lexical may put it in a moment later
+    let edited = false;
+    const onInput = () => (edited = true);
+    target.addEventListener("input", onInput, true);
+    const done = exec(target, next ? "insertText" : "delete", next);
+    target.removeEventListener("input", onInput, true);
+    if (done && edited) return;
     const sel = doc.getSelection();
     if (!sel || sel.rangeCount === 0) return;
     const r = sel.getRangeAt(0);
-    const event = new InputEvent("beforeinput", { bubbles: true, cancelable: true, inputType: next ? "insertText" : "deleteContentBackward", data: next || null });
-    if (!target.dispatchEvent(event)) return; // an editor took it from the event
+    if (next && offer(target, next)) return;
     r.deleteContents();
     if (next) {
       const node = doc.createTextNode(next);
@@ -232,7 +254,6 @@ function insertIntoEditable(target: HTMLElement, text: string, saved?: Range | n
     target.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: next ? "insertText" : "deleteContentBackward", data: next || null }));
   };
 
-  target.focus({ preventScroll: true });
   selection.removeAllRanges();
   selection.addRange(range);
   type(current);
