@@ -40,30 +40,31 @@ export interface Target {
   frame?: string;
 }
 
-/** service worker → panel: sign this text (from the context menu) */
+/** sign this text (from the context menu) */
 export interface SignThis {
   type: "opensli:sign";
   text: string;
   /** the selection was longer than can be signed at once; `text` is its beginning */
   cut: boolean;
-  at: number;
 }
 
-/** service worker → panel: start or stop signing (from the keyboard shortcut) */
+/** start or stop signing (from the keyboard shortcut) */
 export interface ToggleSigning {
   type: "opensli:toggle";
-  /** the window the shortcut was pressed in: every window has a panel of its own */
-  windowId: number;
-  at: number;
 }
 
 /**
- * What the panel is asked to do. It may not be open yet, so requests are also kept in session
- * storage, as a list under "pending". `at`, when it was asked, tells an old request from a new one
- * and lets one that arrives both ways count once.
+ * service worker → panel: something to do. Every window has a panel of its own, which may not be
+ * open yet, so the tasks of each window are also kept in session storage, as a list.
  */
-export type PanelTask = SignThis | ToggleSigning;
-/** a request older than this is not carried out any more: it must not turn the camera on later */
+export type PanelTask = (SignThis | ToggleSigning) & {
+  /** the window it was asked in; absent when it was not asked in one: any panel then does it */
+  windowId?: number;
+  /** when it was asked: tells an old task from a new one, and one that arrives both ways counts once */
+  at: number;
+};
+export const pendingKey = (windowId: number): string => `pending-${windowId}`;
+/** a task older than this is not carried out any more: it must not turn the camera on later */
 export const TASK_MS = 10_000;
 
 export interface Settings {
