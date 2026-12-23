@@ -1,0 +1,510 @@
+[
+ {
+  "language": "ase",
+  "tokens": [
+   {
+    "gloss": "store",
+    "kind": "sign",
+    "confidence": 0.91,
+    "alternatives": [
+     {
+      "gloss": "shop",
+      "confidence": 0.04
+     }
+    ]
+   },
+   {
+    "gloss": "i",
+    "kind": "sign",
+    "confidence": 0.88
+   },
+   {
+    "gloss": "go",
+    "kind": "sign",
+    "confidence": 0.84
+   }
+  ],
+  "meaning": "I'm going to the store."
+ },
+ {
+  "language": "ase",
+  "tokens": [
+   {
+    "gloss": "yesterday",
+    "kind": "sign",
+    "confidence": 0.93
+   },
+   {
+    "gloss": "doctor",
+    "kind": "sign",
+    "confidence": 0.8
+   },
+   {
+    "gloss": "appointment",
+    "kind": "sign",
+    "confidence": 0.77
+   },
+   {
+    "gloss": "i",
+    "kind": "sign",
+    "confidence": 0.85
+   },
+   {
+    "gloss": "forget",
+    "kind": "sign",
+    "confidence": 0.72
+   }
+  ],
+  "meaning": "I forgot my doctor's appointment yesterday."
+ },
+ {
+  "language": "ase",
+  "tokens": [
+   {
+    "gloss": "you",
+    "kind": "sign",
+    "confidence": 0.9
+   },
+   {
+    "gloss": "name",
+    "kind": "sign",
+    "confidence": 0.88
+   },
+   {
+    "gloss": "what",
+    "kind": "sign",
+    "confidence": 0.81
+   }
+  ],
+  "meaning": "What's your name?"
+ },
+ {
+  "language": "ase",
+  "tokens": [
+   {
+    "gloss": "bathroom",
+    "kind": "sign",
+    "confidence": 0.86
+   },
+   {
+    "gloss": "where",
+    "kind": "sign",
+    "confidence": 0.9
+   }
+  ],
+  "meaning": "Where is the bathroom?"
+ },
+ {
+  "language": "ase",
+  "tokens": [
+   {
+    "gloss": "i",
+    "kind": "sign",
+    "confidence": 0.87
+   },
+   {
+    "gloss": "coffee",
+    "kind": "sign",
+    "confidence": 0.9
+   },
+   {
+    "gloss": "want",
+    "kind": "sign",
+    "confidence": 0.79
+   },
+   {
+    "gloss": "not",
+    "kind": "sign",
+    "confidence": 0.74
+   }
+  ],
+  "meaning": "I don't want coffee."
+ },
+ {
+  "language": "ase",
+  "tokens": [
+   {
+    "gloss": "tomorrow",
+    "kind": "sign",
+    "confidence": 0.92
+   },
+   {
+    "gloss": "meeting",
+    "kind": "sign",
+    "confidence": 0.7
+   },
+   {
+    "gloss": "time",
+    "kind": "sign",
+    "confidence": 0.83
+   },
+   {
+    "gloss": "what",
+    "kind": "sign",
+    "confidence": 0.85
+   }
+  ],
+  "meaning": "What time is the meeting tomorrow?"
+ },
+ {
+  "language": "ase",
+  "tokens": [
+   {
+    "gloss": "JOHN",
+    "kind": "fingerspell",
+    "confidence": 0.78
+   },
+   {
+    "gloss": "my",
+    "kind": "sign",
+    "confidence": 0.8
+   },
+   {
+    "gloss": "brother",
+    "kind": "sign",
+    "confidence": 0.75
+   }
+  ],
+  "meaning": "John is my brother."
+ },
+ {
+  "language": "ase",
+  "tokens": [
+   {
+    "gloss": "movie",
+    "kind": "sign",
+    "confidence": 0.84
+   },
+   {
+    "gloss": "you",
+    "kind": "sign",
+    "confidence": 0.88
+   },
+   {
+    "gloss": "finish",
+    "kind": "sign",
+    "confidence": 0.7
+   },
+   {
+    "gloss": "see",
+    "kind": "sign",
+    "confidence": 0.73
+   }
+  ],
+  "meaning": "Have you seen the movie?"
+ },
+ {
+  "language": "ase",
+  "tokens": [
+   {
+    "gloss": "i",
+    "kind": "sign",
+    "confidence": 0.88
+   },
+   {
+    "gloss": "hungry",
+    "kind": "sign",
+    "confidence": 0.8
+   },
+   {
+    "gloss": "shoot",
+    "kind": "sign",
+    "confidence": 0.34,
+    "alternatives": [
+     {
+      "gloss": "food",
+      "confidence": 0.31
+     },
+     {
+      "gloss": "fruit",
+      "confidence": 0.1
+     }
+    ]
+   },
+   {
+    "gloss": "want",
+    "kind": "sign",
+    "confidence": 0.77
+   }
+  ],
+  "meaning": "I'm hungry. I want food."
+ },
+ {
+  "language": "ase",
+  "tokens": [
+   {
+    "gloss": "school",
+    "kind": "sign",
+    "confidence": 0.9
+   },
+   {
+    "gloss": "today",
+    "kind": "sign",
+    "confidence": 0.86
+   },
+   {
+    "gloss": "cancel",
+    "kind": "sign",
+    "confidence": 0.69
+   },
+   {
+    "gloss": "why",
+    "kind": "sign",
+    "confidence": 0.82
+   }
+  ],
+  "meaning": "Why is school cancelled today?"
+ },
+ {
+  "language": "kvk",
+  "tokens": [
+   {
+    "gloss": "버스",
+    "kind": "sign",
+    "confidence": 0.92
+   },
+   {
+    "gloss": "도착",
+    "kind": "sign",
+    "confidence": 0.81
+   },
+   {
+    "gloss": "시간",
+    "kind": "sign",
+    "confidence": 0.88
+   },
+   {
+    "gloss": "무엇",
+    "kind": "sign",
+    "confidence": 0.74
+   }
+  ],
+  "meaning": "버스 도착 시간이 언제예요?"
+ },
+ {
+  "language": "kvk",
+  "tokens": [
+   {
+    "gloss": "어제",
+    "kind": "sign",
+    "confidence": 0.9
+   },
+   {
+    "gloss": "병원",
+    "kind": "sign",
+    "confidence": 0.86
+   },
+   {
+    "gloss": "가다",
+    "kind": "sign",
+    "confidence": 0.83
+   },
+   {
+    "gloss": "못하다",
+    "kind": "sign",
+    "confidence": 0.71,
+    "alternatives": [
+     {
+      "gloss": "없다",
+      "confidence": 0.18
+     }
+    ]
+   }
+  ],
+  "meaning": "어제 병원에 못 갔어요."
+ },
+ {
+  "language": "kvk",
+  "tokens": [
+   {
+    "gloss": "내일",
+    "kind": "sign",
+    "confidence": 0.91
+   },
+   {
+    "gloss": "친구",
+    "kind": "sign",
+    "confidence": 0.89
+   },
+   {
+    "gloss": "만나다",
+    "kind": "sign",
+    "confidence": 0.84
+   },
+   {
+    "gloss": "밥",
+    "kind": "sign",
+    "confidence": 0.8
+   },
+   {
+    "gloss": "먹다",
+    "kind": "sign",
+    "confidence": 0.83
+   }
+  ],
+  "meaning": "내일 친구를 만나서 밥을 먹어요."
+ },
+ {
+  "language": "kvk",
+  "tokens": [
+   {
+    "gloss": "이름",
+    "kind": "sign",
+    "confidence": 0.9
+   },
+   {
+    "gloss": "무엇",
+    "kind": "sign",
+    "confidence": 0.82
+   }
+  ],
+  "meaning": "이름이 뭐예요?"
+ },
+ {
+  "language": "kvk",
+  "tokens": [
+   {
+    "gloss": "나",
+    "kind": "sign",
+    "confidence": 0.88
+   },
+   {
+    "gloss": "커피",
+    "kind": "sign",
+    "confidence": 0.9
+   },
+   {
+    "gloss": "싫다",
+    "kind": "sign",
+    "confidence": 0.76
+   }
+  ],
+  "meaning": "저는 커피를 싫어해요."
+ },
+ {
+  "language": "kvk",
+  "tokens": [
+   {
+    "gloss": "김민수",
+    "kind": "fingerspell",
+    "confidence": 0.74
+   },
+   {
+    "gloss": "나",
+    "kind": "sign",
+    "confidence": 0.85
+   },
+   {
+    "gloss": "동생",
+    "kind": "sign",
+    "confidence": 0.8
+   }
+  ],
+  "meaning": "김민수는 제 동생이에요."
+ },
+ {
+  "language": "kvk",
+  "tokens": [
+   {
+    "gloss": "지금",
+    "kind": "sign",
+    "confidence": 0.87
+   },
+   {
+    "gloss": "비",
+    "kind": "sign",
+    "confidence": 0.83
+   },
+   {
+    "gloss": "오다",
+    "kind": "sign",
+    "confidence": 0.8
+   },
+   {
+    "gloss": "우산",
+    "kind": "sign",
+    "confidence": 0.85
+   },
+   {
+    "gloss": "없다",
+    "kind": "sign",
+    "confidence": 0.79
+   }
+  ],
+  "meaning": "지금 비가 오는데 우산이 없어요."
+ },
+ {
+  "language": "kvk",
+  "tokens": [
+   {
+    "gloss": "약",
+    "kind": "sign",
+    "confidence": 0.82
+   },
+   {
+    "gloss": "먹다",
+    "kind": "sign",
+    "confidence": 0.86
+   },
+   {
+    "gloss": "끝",
+    "kind": "sign",
+    "confidence": 0.78
+   }
+  ],
+  "meaning": "약을 다 먹었어요."
+ },
+ {
+  "language": "kvk",
+  "tokens": [
+   {
+    "gloss": "은행",
+    "kind": "sign",
+    "confidence": 0.85
+   },
+   {
+    "gloss": "시장",
+    "kind": "sign",
+    "confidence": 0.36,
+    "alternatives": [
+     {
+      "gloss": "시간",
+      "confidence": 0.33
+     }
+    ]
+   },
+   {
+    "gloss": "끝",
+    "kind": "sign",
+    "confidence": 0.8
+   },
+   {
+    "gloss": "언제",
+    "kind": "sign",
+    "confidence": 0.84
+   }
+  ],
+  "meaning": "은행 시간이 언제 끝나요?"
+ },
+ {
+  "language": "kvk",
+  "tokens": [
+   {
+    "gloss": "도움",
+    "kind": "sign",
+    "confidence": 0.84
+   },
+   {
+    "gloss": "필요",
+    "kind": "sign",
+    "confidence": 0.8
+   },
+   {
+    "gloss": "없다",
+    "kind": "sign",
+    "confidence": 0.77
+   }
+  ],
+  "meaning": "도움이 필요 없어요."
+ }
+]
