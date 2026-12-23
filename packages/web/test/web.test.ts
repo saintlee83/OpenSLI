@@ -229,6 +229,19 @@ describe("keys pressed for the user", () => {
     expect(submitted).toEqual(["one"]);
   });
 
+  it("presses the form's first submit button, whatever kind it is", () => {
+    document.body.innerHTML = '<input type=submit form=f id=other><form id=g><button id=wrong></button></form><form id=f><input name=q><input type=image id=image><button id=button></button></form>';
+    const clicked: string[] = [];
+    for (const b of document.querySelectorAll<HTMLElement>("[type=submit], [type=image], button")) b.addEventListener("click", (e) => (e.preventDefault(), clicked.push(b.id)));
+    const field = document.querySelector<HTMLInputElement>("[name=q]")!;
+    pressEnter(field);
+    document.getElementById("other")!.remove();
+    pressEnter(field);
+    document.getElementById("image")!.remove();
+    pressEnter(field);
+    expect(clicked).toEqual(["other", "image", "button"]);
+  });
+
   it("deletes the selection or the word before the caret", () => {
     const field = document.createElement("textarea");
     field.value = "meet at the store  now";

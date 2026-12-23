@@ -351,10 +351,11 @@ const TYPED_INPUTS = new Set([...TEXT_INPUTS, "password", "number", "date", "mon
 function submitFrom(input: HTMLInputElement): void {
   const { form } = input;
   if (!form) return;
-  const fields = [...form.elements];
-  const button = fields.find((e) => (e instanceof HTMLButtonElement || e instanceof HTMLInputElement) && e.type === "submit") ?? form.querySelector("input[type=image]");
-  if (button) (button as HTMLElement).click();
-  else if (fields.filter((e) => e instanceof HTMLInputElement && TYPED_INPUTS.has(e.type)).length < 2) form.requestSubmit();
+  // the first one in the page is the form's default button; form.elements leaves image buttons out
+  const buttons = (form.getRootNode() as ParentNode).querySelectorAll<HTMLButtonElement | HTMLInputElement>("button, input");
+  const button = [...buttons].find((b) => b.form === form && (b.type === "submit" || b.type === "image"));
+  if (button) button.click();
+  else if ([...form.elements].filter((e) => e instanceof HTMLInputElement && TYPED_INPUTS.has(e.type)).length < 2) form.requestSubmit();
 }
 
 /** Delete the selection, or the word before the caret. False when there is nothing before it. */

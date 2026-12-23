@@ -184,15 +184,15 @@ async function main(): Promise<void> {
 
   // --- what the service worker asks for: "Sign this", and the keyboard shortcut ---
   const { id: windowId } = await chrome.windows.getCurrent();
+  /** what was asked for before the settings and the server's engines are in place, the latest of each kind; null once they are */
+  let waiting: Map<string, SignThis | ToggleSigning> | null = new Map();
   function obey(message: SignThis | ToggleSigning): void {
-    if (message?.type === "opensli:sign") sign(message);
-    else if (message?.type === "opensli:toggle" && message.windowId === windowId) signIn.toggle();
-    else return;
-    asked = null;
+    if (message?.type !== "opensli:sign" && !(message?.type === "opensli:toggle" && message.windowId === windowId)) return;
     void chrome.storage.session.remove("pending");
+    if (waiting) waiting.set(message.type, message);
+    else if (message.type === "opensli:sign") sign(message);
+    else signIn.toggle();
   }
-  /** what one of them asked for before the panel could listen */
-  let asked: SignThis | ToggleSigning | null = null;
   chrome.runtime.onMessage.addListener(obey);
   const shortcut = (await chrome.commands.getAll()).find((c) => c.name === "toggle-signing")?.shortcut;
   $("shortcut").hidden = !shortcut;
@@ -200,8 +200,10 @@ async function main(): Promise<void> {
 
   // an old request must not turn the camera on; how old it is shows now, not after waiting for the server
   const pending = (await chrome.storage.session.get("pending")).pending as Pending | undefined;
-  if (pending && Date.now() - pending.at < 10_000) asked = pending.message;
+  if (pending && Date.now() - pending.at < 10_000) obey(pending.message);
   await connect();
   await showTarget();
-  if (asked) obey(asked);
+  const asked = waiting.values();
+  waiting = null;
+  for (const message of asked) obey(message);
 }
