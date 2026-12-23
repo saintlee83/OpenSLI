@@ -47,6 +47,8 @@ measured, not that it is believed to work.
 - Numbers: the page reads letters only. 0, 2, 6 and 9 are the hands of O, V, W and F, so reading
   them takes knowing that a number is being spelled.
 - A word list behind the fingerspelling candidates, so that the other readings offered are words.
+  Far cheaper than the trained model above, and worth having before it: M, N, O, P and Q are read
+  right only about half the time.
 
 ## Synthesis
 
@@ -70,4 +72,16 @@ measured, not that it is believed to work.
 - An MCP server, so an AI agent can take signed input and answer in sign without bespoke glue.
 - An OS-level input method (macOS / Windows / mobile).
 - Signed commands for the things a keyboard has keys for: delete the last word, new line, send.
+  The extension's panel has buttons for them; which signs should do it is for Deaf signers to say.
+- In the extension, a Tab press lets an embedded frame's field become the one typed into if focus
+  lands there within a second. The field has to be visible, but not that the Tab led to it (left
+  open by the security review of PR #2).
 - `.pose` import and export for clips.
+
+## The repository
+
+- **CI.** Nothing runs the type checks, the tests or the extension build on a pull request.
+- **Publishing.** `@opensli/core` and `@opensli/web` are not on npm, the server is not on PyPI and
+  the extension is not in the Chrome Web Store, so every user has to build from source.
+- **The server's lock file.** `uv run` writes `server/uv.lock` and `opensli_server.egg-info`; the
+  first should be committed and the second ignored.
