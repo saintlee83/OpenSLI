@@ -114,6 +114,34 @@ describe("correcting what was inserted", () => {
     expect(field.value).toBe("so  is my shop");
   });
 
+  it("stops following the text once it is undone or released", () => {
+    const field = document.createElement("textarea");
+    let following = 0;
+    const [add, remove] = [field.addEventListener.bind(field), field.removeEventListener.bind(field)];
+    field.addEventListener = ((type: string, l: EventListener) => (following++, add(type, l))) as never;
+    field.removeEventListener = ((type: string, l: EventListener) => (following--, remove(type, l))) as never;
+    const first = insertText(field, "one")!;
+    const second = insertText(field, "two")!;
+    expect(following).toBe(2);
+    first.release();
+    expect(first.replace("ONE")).toBe(false);
+    expect(second.undo()).toBe(true);
+    expect([following, field.value]).toEqual([0, "one"]);
+  });
+
+  it("does not take a non-breaking space in the text for an edit of it", () => {
+    const editor = document.createElement("div");
+    editor.contentEditable = "true";
+    document.body.append(editor);
+    const inserted = insertText(editor, "New\u00a0York")!;
+    expect(editor.textContent).toBe("New\u00a0York");
+    let extended = 0;
+    Object.assign(document.getSelection()!, { modify: () => void extended++ });
+    inserted.replace("Boston");
+    expect(extended).toBe(8); // it went for the text; happy-dom's selection cannot do the rest
+    editor.remove();
+  });
+
   it("does not take the same word elsewhere in an editor for the one it put in", async () => {
     const editor = document.createElement("div");
     editor.contentEditable = "true";
