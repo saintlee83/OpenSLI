@@ -34,16 +34,17 @@ chrome.runtime.onInstalled.addListener(() => {
 function askPanel(windowId: number | undefined, what: SignThis | ToggleSigning): void {
   if (windowId !== undefined) void chrome.sidePanel.open({ windowId });
   const task: PanelTask = { ...what, windowId, at: Date.now() };
-  // one after the other, so that none is lost from the list
-  asking = asking.then(async () => {
-    if (windowId !== undefined) {
+  // one after the other, so that none is lost from the list; one that fails does not hold up the next
+  asking = asking
+    .then(async () => {
+      if (windowId === undefined) return;
       // the panel may still be loading: it looks here when it is ready
       const key = pendingKey(windowId);
       const pending = ((await chrome.storage.session.get(key))[key] as PanelTask[] | undefined) ?? [];
       await chrome.storage.session.set({ [key]: [...pending.filter((p) => task.at - p.at < TASK_MS), task] });
-    }
-    chrome.runtime.sendMessage(task).catch(() => {});
-  });
+    })
+    .catch(() => {})
+    .then(() => void chrome.runtime.sendMessage(task).catch(() => {}));
 }
 let asking = Promise.resolve();
 
