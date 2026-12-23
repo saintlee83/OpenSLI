@@ -579,6 +579,19 @@ export class SliOutputElement extends HTMLElement {
     this.synthesis?.cancel();
     this.gloss.replaceChildren();
   }
+
+  get paused(): boolean {
+    return this.synthesis?.paused ?? false;
+  }
+
+  /** Hold the current frame until `resume()`. */
+  pause(): void {
+    this.synthesis?.pause();
+  }
+
+  resume(): void {
+    this.synthesis?.resume();
+  }
 }
 
 /** Register `<sli-input>` and `<sli-output>`. Safe to call more than once. */
