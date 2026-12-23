@@ -39,6 +39,7 @@ function take(el: TextTarget): void {
   caret?.stop();
   caret = el instanceof HTMLElement && el.isContentEditable ? rememberCaret(el) : null;
   target = el;
+  last?.release();
   last = null;
 }
 
@@ -131,6 +132,7 @@ chrome.runtime.onMessage.addListener((command: FieldCommand, _sender, respond: (
     return;
   }
   if (command.type === "opensli:insert") {
+    last?.release();
     last = insertText(target, command.text, { range: caret?.range() });
     respond(last ? { ok: true } : { ok: false, reason: msg("notTaken") });
   } else if (command.type === "opensli:replace") {
