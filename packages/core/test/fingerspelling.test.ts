@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ASE_ALPHABET,
+  ASE_DIGITS,
   ASE_LETTERS,
   FingerspellRecognizer,
   FingerspellSynthesizer,
@@ -121,6 +122,19 @@ describe("fingerspelling round trip", () => {
     expect(clip.tokens[0]!.startFrame).toBe(0);
     expect(clip.tokens[1]!.endFrame).toBeLessThanOrEqual(clip.frames.length);
     expect(clip.frames.every((f) => f.rightHand!.length === 21)).toBe(true);
+  });
+
+  it("spells numbers digit by digit, and keeps the numbers of a time or a price apart", async () => {
+    const { clip } = await spell("Meet at 15:30");
+    expect(clip.tokens.map((t) => t.gloss)).toEqual(["MEET", "AT", "15", "30"]);
+    expect((await spell("COVID-19 2nd 12.50")).clip.tokens.map((t) => t.gloss)).toEqual(["COVID19", "2ND", "12", "50"]);
+    // every digit is a hand of its own
+    const digits = new HandshapeClassifier(ASE_DIGITS);
+    for (const [digit, shape] of Object.entries(ASE_DIGITS)) {
+      const ranked = digits.match(describeHandshape(shape));
+      expect(ranked[0]!.label).toBe(digit);
+      expect(ranked[1]!.distance, `${digit} vs ${ranked[1]!.label}`).toBeGreaterThan(0.004);
+    }
   });
 
   it("reports letters while they are being spelled", async () => {

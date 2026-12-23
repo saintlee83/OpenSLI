@@ -83,7 +83,11 @@ model hand are numbers in this repository; the recordings they were measured on 
   C, L, X, Y or Z). For each letter the held part of every clip was put into the palm's own frame
   and the model hand's joint angles were set to fit the signers' landmarks; the way each letter
   is held is the signers' median. B, Q, X and Z were then set by hand.
-- **What is in the repository.** The resulting table: about twenty angles per letter. No
+- **Digits.** Measured the same way on WLASL's 94 clips of the signs zero to nine (7 to 11 signers
+  a digit). 0, 1, 2, 6 and 9 came out as the hands of O, Z, V, W and F and reuse them; 3, 7 and 8
+  were fitted to the signers' median hand; 4 and 5 were fitted, then straightened by hand. The
+  nearest of the ten shapes is the right digit in 90 of the 94 clips. They are only used for output.
+- **What is in the repository.** The resulting table: about twenty angles per letter or digit. No
   landmark, clip or model fitted to them.
 - **Licence note.** WLASL is published under C-UDA, which as we read it lets the results of
   computation on the data be used and shared, and its authors add that the dataset is for

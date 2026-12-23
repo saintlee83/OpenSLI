@@ -344,9 +344,10 @@ class LexiconSynthesizer:
 
         The longest run of words that is a lexicon entry wins ("thank you", "ice cream"). A
         word the lexicon lacks is tried without its inflection (books → book, wanted → want)
-        and otherwise spelled. Single letters are always spelled by the generated hand, and
-        the written language's own grammar words (`skip` in data/<language>_words.json) are
-        left out, since spelling out "is" and "the" is not what a signer does."""
+        and otherwise spelled, a number digit by digit. Single letters are always spelled by the
+        generated hand, and the written language's own grammar words (`skip` in
+        data/<language>_words.json) are left out, since spelling out "is" and "the" is not
+        what a signer does."""
         words = normalize(text).split()
         skip, same, bases = self._words["skip"], self._words["same"], self._words["bases"]
         plan: list[tuple[str, str]] = []
@@ -415,7 +416,7 @@ class LexiconSynthesizer:
             plan = self.plan_text(text)
         else:
             raise NothingToSign("no text to sign")
-        # what cannot be spelled either (digits, another script) is in no frame and gets no token
+        # what cannot be spelled either (a symbol, another script) is in no frame and gets no token
         items: list[tuple[str, object]] = []
         for kind, value in plan:
             if kind == "sign":

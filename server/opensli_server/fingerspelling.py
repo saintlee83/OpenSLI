@@ -100,7 +100,7 @@ class Alphabet:
     double_slide: float
 
     def spellable(self, word: str) -> list[str]:
-        """The letters of `word` this alphabet has, uppercased; everything else is dropped."""
+        """The letters and digits of `word` this alphabet has, uppercased; everything else is dropped."""
         return [ch for ch in word.upper() if ch in self.shapes]
 
 

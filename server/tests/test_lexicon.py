@@ -67,9 +67,9 @@ def engine(lexicon):
 
 
 def test_the_python_hand_is_the_typescript_hand():
-    # data/ase_alphabet.json carries what packages/core's handLandmarks() gives for every letter
+    # data/ase_alphabet.json carries what packages/core's handLandmarks() gives for every letter and digit
     alphabet = load_alphabet("ase")
-    assert len(alphabet.shapes) == 26
+    assert len(alphabet.shapes) == 26 + 10
     for letter, shape in alphabet.shapes.items():
         assert np.abs(hand_landmarks(shape) - alphabet.expected[letter]).max() < 1e-5, letter
     # a doubled letter slides toward the signer's right, which is the viewer's left
@@ -89,6 +89,9 @@ def test_text_becomes_signs_word_for_word(engine):
         ("spell", "lot"),        # "a" the article is not signed either, though the letter A has a clip
     ]
     assert engine.plan_text("b") == [("spell", "b")] and engine.plan_text("booking") == [("sign", "book")]
+    # a number is spelled digit by digit; the numbers of a time stay apart
+    clip = engine.synthesize("book 15:30", None)
+    assert [(t["gloss"], t["kind"]) for t in clip["tokens"]] == [("book", "sign"), ("15", "fingerspell"), ("30", "fingerspell")]
     # glosses are taken as given
     assert engine.plan_glosses(["THANK-YOU", "a", "Anna"]) == [("sign", "thank you"), ("sign", "a"), ("spell", "Anna")]
 
@@ -128,7 +131,7 @@ def test_the_server_serves_it(engine):
     assert r.status_code == 200 and r.json()["language"] == "ase"
     assert [t["gloss"] for t in r.json()["tokens"]] == ["book", "me"]
     # nothing in it can be signed or spelled with this alphabet
-    r = client.post("/v1/synthesize", json={"language": "ase", "text": "12 + 34"})
+    r = client.post("/v1/synthesize", json={"language": "ase", "text": "안녕 + ?"})
     assert r.status_code == 422 and "can be signed" in r.json()["detail"]
 
 

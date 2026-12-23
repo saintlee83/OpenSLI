@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { ASE_ALPHABET, ASE_MOTION, ASE_TURN } from "../src/fingerspelling/ase.js";
+import { ASE_MOTION, ASE_SPELLING, ASE_TURN } from "../src/fingerspelling/ase.js";
 import { type Handshape, type Vec3, handLandmarks, norm, sub } from "../src/fingerspelling/hand.js";
 import { DEFAULT_FINGERSPELL_SYNTHESIS } from "../src/fingerspelling/synthesizer.js";
 
@@ -44,7 +44,7 @@ function handModel() {
 function generate() {
   const { holdMs, transitionMs, traceMs, wordGapMs, doubleSlide } = DEFAULT_FINGERSPELL_SYNTHESIS;
   const letters: Record<string, unknown> = {};
-  for (const [letter, shape] of Object.entries(ASE_ALPHABET)) {
+  for (const [letter, shape] of Object.entries(ASE_SPELLING)) {
     letters[letter] = {
       thumb: shape.thumb,
       index: shape.index,
