@@ -1,4 +1,4 @@
-import { TASK_MS, type FieldFocused, type FieldResult, type PanelRequest, type PanelTask, type TabPressed, type Target } from "./messages.js";
+import { TASK_MS, pendingKey, type FieldFocused, type FieldResult, type PanelRequest, type PanelTask, type SignThis, type TabPressed, type Target, type ToggleSigning } from "./messages.js";
 
 /**
  * The service worker: keeps track of which field in which frame the user was last in, passes
@@ -31,20 +31,24 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 
 /** Open the side panel (that needs the user gesture, so it comes first and is not awaited) and tell it what to do. */
-function askPanel(windowId: number | undefined, task: PanelTask): void {
+function askPanel(windowId: number | undefined, what: SignThis | ToggleSigning): void {
   if (windowId !== undefined) void chrome.sidePanel.open({ windowId });
+  const task: PanelTask = { ...what, windowId, at: Date.now() };
   // one after the other, so that none is lost from the list
   asking = asking.then(async () => {
-    // the panel may still be loading: it looks here when it is ready
-    const pending = ((await chrome.storage.session.get("pending")).pending as PanelTask[] | undefined) ?? [];
-    await chrome.storage.session.set({ pending: [...pending.filter((p) => task.at - p.at < TASK_MS), task] });
+    if (windowId !== undefined) {
+      // the panel may still be loading: it looks here when it is ready
+      const key = pendingKey(windowId);
+      const pending = ((await chrome.storage.session.get(key))[key] as PanelTask[] | undefined) ?? [];
+      await chrome.storage.session.set({ [key]: [...pending.filter((p) => task.at - p.at < TASK_MS), task] });
+    }
     chrome.runtime.sendMessage(task).catch(() => {});
   });
 }
 let asking = Promise.resolve();
 
 chrome.commands.onCommand.addListener((command, tab) => {
-  if (command === "toggle-signing" && tab) askPanel(tab.windowId, { type: "opensli:toggle", windowId: tab.windowId, at: Date.now() });
+  if (command === "toggle-signing" && tab) askPanel(tab.windowId, { type: "opensli:toggle" });
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
@@ -54,7 +58,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   // cut between words: part of a word would be signed as another one. The character after the limit
   // is looked at too, because a word that ends right there is whole
   const text = cut ? all.slice(0, MAX_SIGN + 1).replace(/\s+\S*$/, "").slice(0, MAX_SIGN) : all;
-  askPanel(tab?.windowId, { type: "opensli:sign", text, cut, at: Date.now() });
+  askPanel(tab?.windowId, { type: "opensli:sign", text, cut });
 });
 
 function hostOf(url: string | undefined): string {
