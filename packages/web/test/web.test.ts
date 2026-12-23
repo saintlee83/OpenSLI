@@ -95,6 +95,80 @@ describe("correcting what was inserted", () => {
     expect(field.value).toBe("go to the shop");
   });
 
+  it("does not take the same word typed again for the one it put in", () => {
+    const field = document.createElement("textarea");
+    const type = (value: string) => {
+      field.value = value;
+      field.setSelectionRange(value.length, value.length);
+      field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    };
+    const inserted = insertText(field, "store")!;
+    type("store is");
+    type("so store is"); // edits after it and before it leave it where it is
+    expect(inserted.replace("shop")).toBe(true);
+    expect(field.value).toBe("so shop is");
+    type("so  is");
+    type("so  is my shop");
+    expect(inserted.replace("mall")).toBe(false);
+    expect(inserted.undo()).toBe(false);
+    expect(field.value).toBe("so  is my shop");
+  });
+
+  it("stops following the text once it is undone or released", () => {
+    const field = document.createElement("textarea");
+    let following = 0;
+    const [add, remove] = [field.addEventListener.bind(field), field.removeEventListener.bind(field)];
+    field.addEventListener = ((type: string, l: EventListener) => (following++, add(type, l))) as never;
+    field.removeEventListener = ((type: string, l: EventListener) => (following--, remove(type, l))) as never;
+    const first = insertText(field, "one")!;
+    const second = insertText(field, "two")!;
+    expect(following).toBe(2);
+    first.release();
+    expect(first.replace("ONE")).toBe(false);
+    expect(second.undo()).toBe(true);
+    expect([following, field.value]).toEqual([0, "one"]);
+  });
+
+  it("does not take a non-breaking space in the text for an edit of it", () => {
+    const editor = document.createElement("div");
+    editor.contentEditable = "true";
+    document.body.append(editor);
+    const inserted = insertText(editor, "New\u00a0York")!;
+    expect(editor.textContent).toBe("New\u00a0York");
+    let extended = 0;
+    Object.assign(document.getSelection()!, { modify: () => void extended++ });
+    inserted.replace("Boston");
+    expect(extended).toBe(8); // it went for the text; happy-dom's selection cannot do the rest
+    editor.remove();
+  });
+
+  it("does not take the same word elsewhere in an editor for the one it put in", async () => {
+    const editor = document.createElement("div");
+    editor.contentEditable = "true";
+    editor.append("a store and ");
+    document.body.append(editor);
+    const caret = (node: Node, offset: number) => {
+      const range = document.createRange();
+      range.setStart(node, offset);
+      document.getSelection()!.removeAllRanges();
+      document.getSelection()!.addRange(range);
+    };
+    caret(editor.firstChild!, 12);
+    const inserted = insertText(editor, "store")!;
+    expect(editor.textContent).toBe("a store and store");
+    // happy-dom's selection has no modify(), which stands between this and a whole replacement
+    const selection = document.getSelection()! as Selection & { modify: unknown };
+    let extended = 0;
+    selection.modify = () => void extended++;
+    caret(editor.firstChild!, 7); // behind the other "store"
+    expect(inserted.replace("shop")).toBe(false);
+    expect(extended).toBe(0);
+    caret(editor.lastChild!, editor.lastChild!.textContent!.length);
+    inserted.replace("shop");
+    expect(extended).toBe(5); // here it did go for it
+    editor.remove();
+  });
+
   it("types into an editor at the caret it had before focus left", () => {
     const editor = document.createElement("div");
     editor.contentEditable = "true";

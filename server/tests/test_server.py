@@ -222,6 +222,24 @@ def test_tokens_are_rendered_for_the_model_with_confidence_and_alternatives():
     assert text == "1. store — confidence 0.90; alternatives: shop 0.05\n2. ANNA (fingerspelled) — confidence 1.00"
 
 
+def test_a_language_model_that_takes_too_long_is_given_up_on(monkeypatch):
+    import asyncio
+    import sys
+    from types import SimpleNamespace
+
+    from opensli_server import interpret
+    from opensli_server.config import LLMConfig
+
+    async def never(**_):
+        await asyncio.sleep(60)
+
+    client = SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(create=never)))
+    monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(AsyncAnthropic=lambda: client))
+    monkeypatch.setattr(interpret, "TIMEOUT_S", 0.01)
+    with pytest.raises(InterpretationUnavailable, match="too long"):
+        asyncio.run(interpret.Interpreter(LLMConfig()).interpret([{"gloss": "go"}], "ase"))
+
+
 def test_a_busy_engine_refuses_more_than_it_will_queue():
     import asyncio
     import threading

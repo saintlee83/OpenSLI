@@ -165,7 +165,11 @@ export class SliInputElement extends HTMLElement {
       alts: q(".alts"),
       undo: q(".undo"),
     };
-    this.els.button.addEventListener("click", () => (this.listening ? this.stop() : void this.start()));
+    this.els.button.addEventListener("click", () => {
+      if (!this.listening) void this.start();
+      else if (this.recognition!.watching) this.stop();
+      else this.recognition!.abort(); // already stopped: do not wait for the last reading any longer
+    });
     this.els.undo.addEventListener("click", () => this.undo());
     this.setState("idle");
   }
@@ -189,6 +193,7 @@ export class SliInputElement extends HTMLElement {
 
   disconnectedCallback(): void {
     this.recognition?.abort();
+    this.showReading(null);
     this.caret?.stop();
     this.caret = null;
     void this.camera?.dispose();
@@ -276,7 +281,9 @@ export class SliInputElement extends HTMLElement {
       this.overlay?.clear();
       this.caret?.stop();
       this.caret = null;
-      if (this.state !== "error") this.setState("idle");
+      // an error stays on show, now with the controls of a camera that is off
+      if (this.state === "error") this.setState("error", this.els.status.textContent ?? "");
+      else this.setState("idle");
       this.dispatchEvent(new CustomEvent("end"));
     });
     await recognition.start();
@@ -327,7 +334,7 @@ export class SliInputElement extends HTMLElement {
       // the sentence was the server's; ask it again with the corrected glosses
       this.setState(this.listening ? "listening" : "idle", "Rewriting…");
       try {
-        text = (await interpretGlosses(reading.tokens, this.lang, { baseUrl: this.getAttribute("server") ?? "" })).text;
+        text = (await interpretGlosses(reading.tokens, transcript.language, { baseUrl: this.getAttribute("server") ?? "" })).text;
         transcript.interpreted = true;
       } catch (e) {
         transcript.interpreted = false;
@@ -357,6 +364,7 @@ export class SliInputElement extends HTMLElement {
 
   /** The correction strip: the tokens read (when more than one) and the selected token's other readings. */
   private showReading(reading: Reading | null): void {
+    if (this.reading !== reading) this.reading?.inserted?.release();
     this.reading = reading;
     const { fix, tokens, alts } = this.els;
     fix.hidden = reading === null;
@@ -417,7 +425,8 @@ export class SliInputElement extends HTMLElement {
 
   private setState(state: InputState, message?: string): void {
     this.state = state;
-    const on = state !== "idle" && state !== "error";
+    // one failed reading does not end a continuous session: the camera is still on
+    const on = state === "error" ? this.listening : state !== "idle";
     this.els.dot.dataset.state = state;
     this.els.status.textContent = message ?? STATUS[state];
     this.els.button.textContent = on ? "Stop" : "Start signing";

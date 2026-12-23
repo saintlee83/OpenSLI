@@ -27,6 +27,11 @@ export interface InsertedText {
   replace(text: string): boolean;
   /** Take it out again, with the space that was put before it. False as for `replace`. */
   undo(): boolean;
+  /**
+   * Stop following the text through the user's edits. Call it when it will not be corrected any
+   * more: until then every edit of the field is compared with it. `replace` and `undo` refuse after.
+   */
+  release(): void;
 }
 
 export interface InsertOptions {
@@ -40,7 +45,8 @@ export interface InsertOptions {
 const needsSpace = (before: string) => before.length > 0 && !/\s$/.test(before);
 /** a word dropped right in front of another word needs a space after it too (not before punctuation) */
 const needsSpaceAfter = (after: string) => /^[^\s.,;:!?)\]}'"’”]/.test(after);
-const sameText = (a: string, b: string) => a.replace(/ /g, " ") === b.replace(/ /g, " ");
+/** editors put non-breaking spaces where a plain one would collapse, and take them back later */
+const plainSpaces = (text: string) => text.replace(/\u00a0/g, " ");
 
 /** `document.execCommand`, where there is one: the one way to type into a field that keeps its undo history. */
 function exec(target: Element, command: "insertText" | "delete", value?: string): boolean {
@@ -86,28 +92,70 @@ function typeIntoField(field: HTMLInputElement | HTMLTextAreaElement, start: num
   return start + text.length;
 }
 
+/**
+ * Where a stretch of a field's text is, through the edits made around it: `start` moves with text
+ * typed before it and is null for good once an edit has touched the stretch itself. The same word
+ * standing somewhere else in the field is then never taken for it.
+ */
+interface Stretch {
+  start(): number | null;
+  /** the stretch is about to become `next`, by our own hand */
+  rewrite(next: string): void;
+  release(): void;
+}
+
+/** `watch` calls back after each edit; edits are told apart by comparing the text before and after one. */
+function follow(read: () => string, before: string, start: number, text: string, after: string, watch: (onEdit: () => void) => () => void): Stretch {
+  let known = plainSpaces(before + text + after);
+  let at: number | null = start;
+  let length = text.length;
+  const sync = (): void => {
+    const now = plainSpaces(read());
+    if (at === null || now === known) return;
+    let same = 0;
+    while (same < at + length && now[same] === known[same]) same++;
+    if (same < at + length) {
+      // not an edit after the stretch; it was before it if everything from the stretch on is unchanged
+      const rest = known.length - at;
+      at = now.length >= rest && now.slice(now.length - rest) === known.slice(at) ? now.length - rest : null;
+      if (at === null) release();
+    }
+    known = now;
+  };
+  const stop = watch(sync);
+  const release = (): void => {
+    at = null;
+    stop();
+  };
+  return {
+    release,
+    start: () => (sync(), at),
+    rewrite: (next) => {
+      if (at === null) return;
+      known = known.slice(0, at) + plainSpaces(next) + known.slice(at + length);
+      length = next.length;
+    },
+  };
+}
+
 function insertIntoField(field: HTMLInputElement | HTMLTextAreaElement, text: string): InsertedText {
   const value = field.value;
   const start = field.selectionStart ?? value.length;
   const end = field.selectionEnd ?? value.length;
   const glue = needsSpace(value.slice(0, start)) ? " " : "";
   const tail = needsSpaceAfter(value.slice(end)) ? " " : "";
-  let at = start;
   let current = glue + text + tail;
   typeIntoField(field, start, end, current);
-  const locate = (): boolean => {
-    if (field.value.slice(at, at + current.length) === current) return true;
-    // text typed before it moves it; it is still what stands just before the caret
-    const caret = field.selectionStart ?? -1;
-    if (caret >= current.length && field.value.slice(caret - current.length, caret) === current) {
-      at = caret - current.length;
-      return true;
-    }
-    return false;
-  };
+  const stretch = follow(() => field.value, value.slice(0, start), start, current, value.slice(end), (onEdit) => {
+    field.addEventListener("input", onEdit);
+    return () => field.removeEventListener("input", onEdit);
+  });
   const put = (next: string): boolean => {
-    if (!locate()) return false;
-    typeIntoField(field, at, at + current.length, next);
+    const at = stretch.start();
+    if (at === null) return false;
+    const length = current.length;
+    stretch.rewrite(next);
+    typeIntoField(field, at, at + length, next);
     current = next;
     return true;
   };
@@ -116,7 +164,8 @@ function insertIntoField(field: HTMLInputElement | HTMLTextAreaElement, text: st
       return current.slice(glue.length, current.length - tail.length);
     },
     replace: (next) => put(glue + next + tail),
-    undo: () => put(""),
+    undo: () => put("") && (stretch.release(), true),
+    release: stretch.release,
   };
 }
 
@@ -150,8 +199,10 @@ function insertIntoEditable(target: HTMLElement, text: string, saved?: Range | n
     range.selectNodeContents(target);
     range.collapse(false);
   }
-  const glue = needsSpace(textBefore(target, range)) ? " " : "";
-  const tail = needsSpaceAfter(textAfter(target, range)) ? " " : "";
+  const before = textBefore(target, range);
+  const after = textAfter(target, range);
+  const glue = needsSpace(before) ? " " : "";
+  const tail = needsSpaceAfter(after) ? " " : "";
   let current = glue + text + tail;
 
   /** type `next` over the current selection, through the editor if it will take it */
@@ -185,16 +236,25 @@ function insertIntoEditable(target: HTMLElement, text: string, saved?: Range | n
   selection.removeAllRanges();
   selection.addRange(range);
   type(current);
+  const stretch = follow(() => target.textContent ?? "", before, before.length, current, after, (onEdit) => {
+    // editors that do their own typing fire no input event
+    const observer = new MutationObserver(onEdit);
+    observer.observe(target, { subtree: true, childList: true, characterData: true });
+    return () => observer.disconnect();
+  });
 
   /** select what was inserted, if it still stands just before the caret */
   const select = (): boolean => {
+    const at = stretch.start();
     const sel = doc.getSelection();
-    if (!sel || sel.rangeCount === 0 || !sel.isCollapsed || !target.contains(sel.anchorNode)) return false;
+    if (at === null || !sel || sel.rangeCount === 0 || !sel.isCollapsed || !target.contains(sel.anchorNode)) return false;
+    // the caret may stand behind the same word elsewhere
+    if (textBefore(target, sel.getRangeAt(0)).length !== at + current.length) return false;
     if (current.length === 0) return true;
     if (typeof sel.modify !== "function") return false;
     const caret = sel.getRangeAt(0).cloneRange();
     for (let i = 0; i < current.length; i++) sel.modify("extend", "backward", "character");
-    if (sameText(sel.toString(), current)) return true;
+    if (plainSpaces(sel.toString()) === plainSpaces(current)) return true;
     sel.removeAllRanges();
     sel.addRange(caret);
     return false;
@@ -202,6 +262,7 @@ function insertIntoEditable(target: HTMLElement, text: string, saved?: Range | n
   const put = (next: string): boolean => {
     target.focus({ preventScroll: true });
     if (!select()) return false;
+    stretch.rewrite(next);
     type(next);
     current = next;
     return true;
@@ -211,7 +272,8 @@ function insertIntoEditable(target: HTMLElement, text: string, saved?: Range | n
       return current.slice(glue.length, current.length - tail.length);
     },
     replace: (next) => put(glue + next + tail),
-    undo: () => put(""),
+    undo: () => put("") && (stretch.release(), true),
+    release: stretch.release,
   };
 }
 

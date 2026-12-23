@@ -27,7 +27,8 @@ packages into the same environment. Where models come from and what their licenc
 `[llm]` in the configuration turns on gloss → sentence interpretation with Claude
 (`pip install 'opensli-server[llm]'`). Credentials are read from the environment
 (`ANTHROPIC_API_KEY`). Without them the server still runs; `interpret` requests report why they
-could not be served and recognition still returns its glosses.
+could not be served and recognition still returns its glosses; so does one the language model has
+not answered within 20 seconds.
 
 ## The lexicon engine
 

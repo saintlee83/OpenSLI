@@ -5,6 +5,8 @@ program can use as input. Turning it into a sentence is translation between two 
 different grammars, and is done here by Claude."""
 from __future__ import annotations
 
+import asyncio
+
 from .config import LLMConfig
 
 LANGUAGES = {
@@ -31,6 +33,10 @@ unclear, stay close to the glosses rather than guessing a fuller sentence.
 
 Reply with the sentence only, in the target language, with normal capitalization and \
 punctuation. No quotation marks, no explanation, no alternatives."""
+
+
+# a page waits 30 s for the whole answer; past this it is better served by the glosses alone
+TIMEOUT_S = 20.0
 
 
 class InterpretationUnavailable(RuntimeError):
@@ -73,7 +79,7 @@ class Interpreter:
         try:
             # a safety classifier can decline a request; the server-side fallback re-runs it on
             # another model inside the same call instead of failing the signer's input
-            response = await self._client.beta.messages.create(
+            response = await asyncio.wait_for(self._client.beta.messages.create(
                 model=self._cfg.model,
                 max_tokens=self._cfg.max_tokens,
                 betas=["server-side-fallback-2026-07-01"],
@@ -81,7 +87,9 @@ class Interpreter:
                 output_config={"effort": self._cfg.effort},
                 system=[{"type": "text", "text": SYSTEM, "cache_control": {"type": "ephemeral"}}],
                 messages=[{"role": "user", "content": "\n\n".join(parts)}],
-            )
+            ), TIMEOUT_S)
+        except asyncio.TimeoutError as e:
+            raise InterpretationUnavailable("the language model took too long") from e
         except TypeError as e:
             # the SDK resolves credentials at the first request and raises TypeError when it finds none
             raise InterpretationUnavailable("the server has no Anthropic credentials (set ANTHROPIC_API_KEY)") from e
