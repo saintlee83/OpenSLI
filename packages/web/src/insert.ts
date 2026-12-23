@@ -371,7 +371,8 @@ export function deleteWord(target: TextTarget, options: InsertOptions = {}): boo
   if (!selection) return false;
   focusIn(target, rangeIn(target, selection, options.range), selection);
   if (selection.isCollapsed) selection.modify("extend", "backward", "word");
-  return !selection.isCollapsed && target.contains(selection.anchorNode) && exec(target, "delete");
+  if (selection.isCollapsed || !target.contains(selection.anchorNode)) return false;
+  return offer(target, "") || exec(target, "delete");
 }
 
 /**
