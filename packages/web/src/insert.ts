@@ -59,6 +59,15 @@ function exec(target: Element, command: "insertText" | "delete", value?: string)
   }
 }
 
+/**
+ * Offer an edit to the editor as the browser announces one; true when it took it upon itself.
+ * Lexical has to be asked: it puts back a word that is taken out of its page without asking.
+ */
+function offer(target: HTMLElement, text: string): boolean {
+  const event = new InputEvent("beforeinput", { bubbles: true, cancelable: true, inputType: text ? "insertText" : "deleteContentBackward", data: text || null });
+  return !target.dispatchEvent(event);
+}
+
 function setValue(field: HTMLInputElement | HTMLTextAreaElement, value: string): void {
   // set through the prototype so that React-style value tracking notices
   const proto = field instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
@@ -220,6 +229,7 @@ function insertIntoEditable(target: HTMLElement, text: string, saved?: Range | n
 
   /** type `next` over the current selection, through the editor if it will take it */
   const type = (next: string): void => {
+    if (!next && offer(target, next)) return;
     // editors (ProseMirror, Lexical, Slate, Draft) handle the editing command as they do typing; the
     // text itself does not tell whether one did: Lexical may put it in a moment later
     let edited = false;
@@ -231,8 +241,7 @@ function insertIntoEditable(target: HTMLElement, text: string, saved?: Range | n
     const sel = doc.getSelection();
     if (!sel || sel.rangeCount === 0) return;
     const r = sel.getRangeAt(0);
-    const event = new InputEvent("beforeinput", { bubbles: true, cancelable: true, inputType: next ? "insertText" : "deleteContentBackward", data: next || null });
-    if (!target.dispatchEvent(event)) return; // an editor took it from the event
+    if (next && offer(target, next)) return;
     r.deleteContents();
     if (next) {
       const node = doc.createTextNode(next);
