@@ -192,6 +192,7 @@ export class SliInputElement extends HTMLElement {
 
   disconnectedCallback(): void {
     this.recognition?.abort();
+    this.showReading(null);
     this.caret?.stop();
     this.caret = null;
     void this.camera?.dispose();
@@ -375,6 +376,7 @@ export class SliInputElement extends HTMLElement {
 
   /** The correction strip: the tokens read (when more than one) and the selected token's other readings. */
   private showReading(reading: Reading | null): void {
+    if (this.reading !== reading) this.reading?.inserted?.release();
     this.reading = reading;
     const { fix, tokens, alts } = this.els;
     fix.hidden = reading === null;
