@@ -224,13 +224,17 @@ async function main(): Promise<void> {
 
   // --- what the service worker asks for: "Sign this", and the keyboard shortcut ---
   const { id: windowId } = await chrome.windows.getCurrent();
-  /** what was asked for before the settings and the server's engines are in place, by when; null once they are */
-  let waiting: Map<number, PanelTask> | null = new Map();
+  /** what was asked for before the settings and the server's engines are in place; null once they are */
+  let waiting: PanelTask[] | null = [];
+  /** a task comes as a message and from the list, in either order: it is known by when it was asked */
+  const seen = new Set<number>();
   const key = pendingKey(windowId!);
   function obey(task: PanelTask): void {
     if ((task?.type !== "opensli:sign" && task?.type !== "opensli:toggle") || (task.windowId ?? windowId) !== windowId) return;
-    if (waiting) return void waiting.set(task.at, task);
-    void chrome.storage.session.remove(key); // whatever is in the list has arrived here by itself
+    if (seen.has(task.at)) return;
+    seen.add(task.at);
+    if (waiting) return void waiting.push(task);
+    void chrome.storage.session.remove(key); // whatever is in the list comes as a message too
     if (task.type === "opensli:sign") sign(task);
     else signIn.toggle();
   }
@@ -243,10 +247,10 @@ async function main(): Promise<void> {
   const pending = ((await chrome.storage.session.get(key))[key] as PanelTask[] | undefined) ?? [];
   for (const task of pending) if (Date.now() - task.at < TASK_MS) obey(task);
   await Promise.all([connect(), showTarget()]);
-  const asked = [...waiting.values()];
+  const asked = waiting;
   waiting = null;
   void chrome.storage.session.remove(key);
-  for (const task of asked) if (task.type === "opensli:sign") obey(task);
+  for (const task of asked) if (task.type === "opensli:sign") sign(task);
   // pressed twice is started and stopped again: the camera then stays off
   if (asked.filter((task) => task.type === "opensli:toggle").length % 2) signIn.toggle();
 }
