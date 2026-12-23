@@ -44,6 +44,8 @@ measured, not that it is believed to work.
   already allows it.
 - Non-manual markers (questions, negation on the face) are not represented in tokens.
 - KSL fingerspelling (지문자) in the page.
+- Numbers: the page reads letters only. 0, 2, 6 and 9 are the hands of O, V, W and F, so reading
+  them takes knowing that a number is being spelled.
 - A word list behind the fingerspelling candidates, so that the other readings offered are words.
 
 ## Synthesis
@@ -52,6 +54,8 @@ measured, not that it is believed to work.
   engine keeps Korean word order; neither is the signed language's grammar. The SignGPT work on
   grammar-guided reordering has not been brought over, and the inverse of `interpret` (Claude
   writing glosses in signing order from a sentence, limited to the lexicon) is not built.
+- ASL's own number signs. Numbers are spelled digit by digit, as a phone number is; a signer has
+  signs for 11 to 19, tens, hundreds, prices and times.
 - An ASL lexicon that may be redistributed. The one that works today is cut from WLASL: 2,000
   dictionary-form signs by 64 signers, so the tempo is slow (about 1.4 s a sign), the head and
   build change a little where the signer changes, and nobody has checked that the variant chosen

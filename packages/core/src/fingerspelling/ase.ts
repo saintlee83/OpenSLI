@@ -53,6 +53,30 @@ export const ASE_ALPHABET: Record<string, Handshape> = {
 };
 
 /**
+ * The digits, for spelling numbers out. They are kept apart from the letters because the recognizer
+ * must not match them: 0, 2, 6 and 9 are the hands of O, V, W and F. All are held palm to the
+ * viewer, as digits are in a phone number or a year.
+ *
+ * Measured like the letters, on WLASL's clips of the signs zero to nine (94 clips, 7 to 11 signers
+ * a digit). 4 and 5 were then straightened by hand, as B was. Not reviewed by Deaf signers either.
+ */
+export const ASE_DIGITS: Record<string, Handshape> = {
+  0: ASE_ALPHABET.O!,
+  1: ASE_ALPHABET.Z!,
+  2: ASE_ALPHABET.V!,
+  3: { thumb: [36, -10, 0, 0], index: [2, 1, 1, 9], middle: [11, 1, 0, -18], ring: [26, 110, 72, -20], pinky: [36, 110, 72, -20], orientation: [7, 15, -5] },
+  4: { thumb: [29, 0, 81, 16], index: [4, 6, 4, 10], middle: [2, 8, 5, -2], ring: [2, 8, 5, -12], pinky: [2, 8, 5, -20], orientation: [7, 15, -5] },
+  5: { thumb: [38, -10, 0, 0], index: [4, 6, 4, 10], middle: [2, 8, 5, -2], ring: [2, 8, 5, -14], pinky: [2, 8, 5, -22], orientation: [7, 15, -5] },
+  6: ASE_ALPHABET.W!,
+  7: { thumb: [41, 3, 95, 0], index: [10, 2, 1, 9], middle: [8, 0, 0, -8], ring: [20, 102, 66, 5], pinky: [-4, 12, 8, -20], orientation: [7, 12, -3] },
+  8: { thumb: [46, 8, 93, 0], index: [6, 0, 0, 3], middle: [27, 109, 71, 1], ring: [-5, 25, 16, -5], pinky: [-5, 3, 2, -20], orientation: [8, 13, -3] },
+  9: ASE_ALPHABET.F!,
+};
+
+/** Everything that can be spelled out: the letters and the digits. */
+export const ASE_SPELLING: Record<string, Handshape> = { ...ASE_ALPHABET, ...ASE_DIGITS };
+
+/**
  * Movement of the traced letters as a path of the hand, in palm lengths, x toward the viewer's
  * right and y up, starting at the origin. The synthesizer moves the hand along it.
  */
@@ -80,7 +104,7 @@ export const ASE_TRACED_BY: Record<string, "twist" | "travel"> = { J: "twist", Z
 
 export const ASE_LETTERS = Object.keys(ASE_ALPHABET);
 
-/** The letters of `text` this alphabet can spell, uppercased; everything else is dropped. */
+/** The letters and digits of `text`, uppercased; everything else cannot be spelled and is dropped. */
 export function aseSpellable(text: string): string[] {
-  return [...text.toUpperCase()].filter((ch) => ch in ASE_ALPHABET);
+  return [...text.toUpperCase()].filter((ch) => ch in ASE_SPELLING);
 }

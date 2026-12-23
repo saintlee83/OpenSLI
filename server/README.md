@@ -52,8 +52,10 @@ the distance) and returns 30 fps frames with a token per sign.
   `data/ase_alphabet.json` is exported from the TypeScript table (run
   `UPDATE_ALPHABET=1 pnpm exec vitest run packages/core/test/alphabet-export.test.ts` after
   changing it; the test fails while the export is stale). The hand is put on the lexicon's
-  body, held beside the right shoulder, sized from the hands in the lexicon. Single letters in
-  text are always spelled this way; a letter given as a gloss uses its clip if there is one.
+  body, held beside the right shoulder, sized from the hands in the lexicon. Numbers are spelled
+  digit by digit (one to ten have signs in the WLASL lexicon), not with ASL's own number signs;
+  symbols such as % and $ are left out. Single letters in text are always spelled this way; a
+  letter given as a gloss uses its clip if there is one.
   For a language without an exported alphabet, unknown words are left out.
 - `rest_hands = false` leaves out the relaxed hands the builder puts on arms at rest, so an arm
   at rest ends at the wrist as it does in most camera recordings. People watching want the

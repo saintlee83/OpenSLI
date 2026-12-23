@@ -1,6 +1,6 @@
 import type { EngineInfo, SynthesisEngine, SynthesisRequest } from "../engine.js";
 import type { ClipToken, SignClip, SignFrame } from "../types.js";
-import { ASE_ALPHABET, ASE_MOTION, ASE_TURN } from "./ase.js";
+import { ASE_MOTION, ASE_SPELLING, ASE_TURN } from "./ase.js";
 import { type Handshape, type Orientation, type Vec3, blendHandshapes, handLandmarks } from "./hand.js";
 
 export interface FingerspellSynthesisOptions {
@@ -83,14 +83,15 @@ export class FingerspellSynthesizer implements SynthesisEngine {
 
   constructor(
     options: Partial<FingerspellSynthesisOptions> = {},
-    private readonly alphabet: SynthesisAlphabet = { shapes: ASE_ALPHABET, motion: ASE_MOTION, turn: ASE_TURN },
+    private readonly alphabet: SynthesisAlphabet = { shapes: ASE_SPELLING, motion: ASE_MOTION, turn: ASE_TURN },
   ) {
     this.options = { ...DEFAULT_FINGERSPELL_SYNTHESIS, ...options };
   }
 
   async synthesize(request: SynthesisRequest): Promise<SignClip> {
     const o = this.options;
-    const source = request.glosses ?? (request.text ?? "").split(/\s+/);
+    // 15:30 and 12.50 are two numbers each: run together they would read as another one
+    const source = request.glosses ?? (request.text ?? "").split(/\s+|(?<=\d)[^\w\s]+(?=\d)/);
     const words = source
       .map((w) => [...w.toUpperCase()].filter((ch) => ch in this.alphabet.shapes))
       .filter((w) => w.length > 0);
