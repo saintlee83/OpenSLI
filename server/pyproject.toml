@@ -14,7 +14,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # glosses -> sentence (POST /v1/interpret, and recognize with interpret=true)
-llm = ["anthropic>=0.80"]
+llm = ["anthropic>=0.116"]
 dev = ["pytest>=7", "httpx>=0.27"]
 
 [project.scripts]

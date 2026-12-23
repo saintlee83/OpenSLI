@@ -88,7 +88,8 @@ interface Reading {
  * Attributes: `lang` (ase | kvk); `engine`: `fingerspell` (in the page), `remote` (an OpenSLI
  * server) or `auto` (both: an utterance that is spelled is read in the page, anything else by
  * the server; the default when `server` is set); `server` (OpenSLI server URL); `mode`
- * (word | continuous); `interpret` (ask the server for a sentence instead of glosses);
+ * (word | continuous); `interpret` (ask the server for a sentence instead of glosses); `context`
+ * (where the text is going, "a search box on a transit site", to help write that sentence);
  * `continuous` (keep listening after each utterance); `hand` (left | right: which hand spells;
  * default whichever is raised); `for` (id of the field to type into).
  *
@@ -215,6 +216,7 @@ export class SliInputElement extends HTMLElement {
         baseUrl: this.getAttribute("server") ?? "",
         mode: this.getAttribute("mode") === "word" ? "word" : "continuous",
         interpret: this.hasAttribute("interpret"),
+        context: () => this.getAttribute("context") ?? undefined,
       });
     if (kind === "fingerspell") return spelling();
     if (kind === "remote") return remote();
@@ -337,7 +339,7 @@ export class SliInputElement extends HTMLElement {
       // the sentence was the server's; ask it again with the corrected glosses
       this.setState(this.listening ? "listening" : "idle", "Rewriting…");
       try {
-        text = (await interpretGlosses(reading.tokens, transcript.language, { baseUrl: this.getAttribute("server") ?? "" })).text;
+        text = (await interpretGlosses(reading.tokens, transcript.language, { baseUrl: this.getAttribute("server") ?? "", context: this.getAttribute("context") ?? undefined })).text;
         transcript.interpreted = true;
       } catch (e) {
         transcript.interpreted = false;

@@ -70,6 +70,31 @@ describe("<sli-input>", () => {
     expect([status.textContent, button.textContent, camera.on]).toEqual(["the server is busy", "Start signing", false]);
   });
 
+  it("tells the server where the text is going, as it is when the sentence is written", async () => {
+    const asked: { context?: string }[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      asked.push(JSON.parse(init.body as string));
+      return Response.json(reading("store", { interpreted: true }));
+    });
+    const { el, camera } = make(async () => reading("unused"));
+    el.engine = null;
+    el.setAttribute("engine", "remote");
+    el.setAttribute("interpret", "");
+    await el.start();
+    el.setAttribute("context", "a search box");
+    camera.sign();
+    await settle();
+    await el.choose(0, "shop");
+    el.removeAttribute("interpret");
+    await settle();
+    await el.start();
+    camera.sign();
+    await settle();
+    vi.unstubAllGlobals();
+    expect(asked.map((a) => a.context)).toEqual(["a search box", "a search box", undefined]);
+    el.remove();
+  });
+
   it("asks for a corrected sentence in the language that was signed, not the one chosen since", async () => {
     const asked: { language: string }[] = [];
     vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {

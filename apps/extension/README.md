@@ -53,9 +53,10 @@ own documents changed accordingly. Slate and Draft.js were not tried.
   panel: it is turned into landmarks there. Only with a server configured are landmarks (not
   video) sent to that server.
 - **Pages**: the content script runs on every page, which is what lets it type where you
-  clicked. It reads nothing from the page except the label of the field you focused (to show
-  "Typing into …" in the panel), and it sends nothing anywhere. The text you select is read only
-  when you choose **Sign this**.
+  clicked. It reads nothing from the page except the label of the field you focused, to show
+  "Typing into …" in the panel. The label leaves the browser only with **Turn glosses into a
+  sentence** on: it is then sent to your server, and by it to the language model, to help write
+  the sentence. The text you select is read only when you choose **Sign this**.
 - It asks for no host permissions; the landmark model is bundled rather than fetched.
 
 ## Checked, and not
