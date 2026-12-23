@@ -1,4 +1,4 @@
-import type { FieldFocused, FieldResult, PanelRequest, SignThis, TabPressed, Target } from "./messages.js";
+import type { FieldFocused, FieldResult, PanelRequest, Pending, SignThis, TabPressed, Target, ToggleSigning } from "./messages.js";
 
 /**
  * The service worker: keeps track of which field in which frame the user was last in, passes
@@ -27,18 +27,26 @@ chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.create({ id: "opensli-sign", title: "Sign this", contexts: ["selection"] });
 });
 
+/** Open the side panel (that needs the user gesture, so it comes first and is not awaited) and tell it what to do. */
+function askPanel(windowId: number | undefined, message: SignThis | ToggleSigning): void {
+  if (windowId !== undefined) void chrome.sidePanel.open({ windowId });
+  // the panel may still be loading: it looks here when it is ready
+  const pending: Pending = { message, at: Date.now() };
+  void chrome.storage.session.set({ pending });
+  chrome.runtime.sendMessage(message).catch(() => {});
+}
+
+chrome.commands.onCommand.addListener((command, tab) => {
+  if (command === "toggle-signing" && tab) askPanel(tab.windowId, { type: "opensli:toggle", windowId: tab.windowId });
+});
+
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId !== "opensli-sign" || !info.selectionText) return;
   const all = info.selectionText.trim();
   const cut = all.length > MAX_SIGN;
   // cut between words: part of a word would be signed as another one
   const text = cut ? all.slice(0, MAX_SIGN).replace(/\s+\S*$/, "") : all;
-  // opening the panel needs the user gesture, so it comes first and is not awaited
-  if (tab?.windowId !== undefined) void chrome.sidePanel.open({ windowId: tab.windowId });
-  const message: SignThis = { type: "opensli:sign", text, cut };
-  // the panel may still be loading: it asks for this when it is ready
-  void chrome.storage.session.set({ pendingSign: message });
-  chrome.runtime.sendMessage(message).catch(() => {});
+  askPanel(tab?.windowId, { type: "opensli:sign", text, cut });
 });
 
 function hostOf(url: string | undefined): string {
@@ -104,13 +112,14 @@ chrome.runtime.onMessage.addListener((message: FieldFocused | TabPressed | Panel
       }
     };
     void (async (): Promise<FieldResult> => {
-      if (command.type !== "opensli:insert") {
+      if (command.type === "opensli:replace" || command.type === "opensli:undo") {
         // the panel only ever corrects its last result, so this goes where that one went
         const inserted = await getInserted();
         return inserted ? send(inserted) : { ok: false, reason: "That result was not typed anywhere." };
       }
       const [field, target] = await Promise.all([getField(), currentTarget(panelIsTab)]);
       const result: FieldResult = field && target ? await send(field) : { ok: false, reason: "Click a text field on the page first." };
+      if (command.type !== "opensli:insert") return result;
       // a result that went nowhere must not let its correction reach an older one
       if (result.ok && field) await chrome.storage.session.set({ [INSERTED_KEY]: field });
       else await chrome.storage.session.remove(INSERTED_KEY);

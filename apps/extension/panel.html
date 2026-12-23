@@ -14,6 +14,11 @@
       </header>
 
       <sli-input id="sign-in" continuous></sli-input>
+      <div class="controls" role="group" aria-label="Keys for the field">
+        <button type="button" class="key" data-key="delete-word" disabled>Delete word</button>
+        <button type="button" class="key" data-key="new-line" disabled>New line</button>
+        <button type="button" class="key" data-key="enter" disabled>Enter</button>
+      </div>
       <p id="notice" role="status" hidden></p>
       <button type="button" id="grant" hidden>Allow the camera</button>
 
@@ -50,6 +55,7 @@
         <p id="server-status" role="status"></p>
         <label class="check"><input type="checkbox" id="interpret" /> Turn glosses into a sentence</label>
         <label class="check"><input type="checkbox" id="continuous" /> Keep listening after each utterance</label>
+        <p class="hint" id="shortcut" hidden></p>
         <p class="hint">Signing is turned into landmarks here in the browser. Video never leaves this device; with a server, landmarks are sent to it.</p>
       </details>
     </main>

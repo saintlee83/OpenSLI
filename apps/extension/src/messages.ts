@@ -18,7 +18,8 @@ export interface TabPressed {
 export type FieldCommand =
   | { type: "opensli:insert"; text: string }
   | { type: "opensli:replace"; text: string }
-  | { type: "opensli:undo" };
+  | { type: "opensli:undo" }
+  | { type: "opensli:key"; key: "enter" | "new-line" | "delete-word" };
 
 /** content script's answer to a FieldCommand */
 export interface FieldResult {
@@ -45,6 +46,19 @@ export interface SignThis {
   text: string;
   /** the selection was longer than can be signed at once; `text` is its beginning */
   cut: boolean;
+}
+
+/** service worker → panel: start or stop signing (from the keyboard shortcut) */
+export interface ToggleSigning {
+  type: "opensli:toggle";
+  /** the window the shortcut was pressed in: every window has a panel of its own */
+  windowId: number;
+}
+
+/** What the panel was asked to do while it was not open yet; kept in session storage under "pending". */
+export interface Pending {
+  message: SignThis | ToggleSigning;
+  at: number;
 }
 
 export interface Settings {

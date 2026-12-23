@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { insertText, isTextTarget, resultsToFrame } from "../src/index.js";
+import { deleteWord, insertText, isTextTarget, pressEnter, resultsToFrame } from "../src/index.js";
 
 describe("insertText", () => {
   it("types at the caret, replacing the selection, and fires an input event", () => {
@@ -163,6 +163,46 @@ describe("correcting what was inserted", () => {
     expect(isTextTarget(make('<input type="checkbox">'))).toBe(false);
     expect(isTextTarget(make("<input readonly>"))).toBe(false);
     expect(isTextTarget(make("<p>text</p>"))).toBe(false);
+  });
+});
+
+describe("keys pressed for the user", () => {
+  it("leaves Enter to a page that handles it, and does what the browser would otherwise", () => {
+    document.body.innerHTML = "<form><input name=q><button>Go</button></form><textarea></textarea>";
+    const [input, area] = [document.querySelector("input")!, document.querySelector("textarea")!];
+    let clicked = 0;
+    document.querySelector("button")!.addEventListener("click", (e) => (e.preventDefault(), clicked++));
+    expect(pressEnter(input)).toBe(true);
+    expect(clicked).toBe(1);
+    expect(pressEnter(input, { newLine: true })).toBe(false);
+    area.value = "ab";
+    area.setSelectionRange(1, 1);
+    pressEnter(area);
+    expect(area.value).toBe("a\nb");
+    // a chat box: Enter sends, Shift+Enter does not
+    const sent: string[] = [];
+    area.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || e.shiftKey) return;
+      e.preventDefault();
+      sent.push(area.value);
+    });
+    pressEnter(area);
+    expect([sent, area.value]).toEqual([["a\nb"], "a\nb"]);
+    pressEnter(area, { newLine: true });
+    expect(area.value).toBe("a\n\nb");
+  });
+
+  it("deletes the selection or the word before the caret", () => {
+    const field = document.createElement("textarea");
+    field.value = "meet at the store  now";
+    field.setSelectionRange(19, 19);
+    expect(deleteWord(field)).toBe(true);
+    expect(field.value).toBe("meet at the now");
+    field.setSelectionRange(0, 4);
+    deleteWord(field);
+    expect(field.value).toBe(" at the now");
+    field.setSelectionRange(0, 0);
+    expect(deleteWord(field)).toBe(false);
   });
 });
 

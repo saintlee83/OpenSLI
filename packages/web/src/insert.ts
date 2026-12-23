@@ -44,7 +44,7 @@ const needsSpaceAfter = (after: string) => /^[^\s.,;:!?)\]}'"’”]/.test(after
 const plainSpaces = (text: string) => text.replace(/\u00a0/g, " ");
 
 /** `document.execCommand`, where there is one: the one way to type into a field that keeps its undo history. */
-function exec(target: Element, command: "insertText" | "delete", value?: string): boolean {
+function exec(target: Element, command: "insertText" | "insertParagraph" | "insertLineBreak" | "delete", value?: string): boolean {
   const doc = target.ownerDocument;
   if (typeof doc.execCommand !== "function") return false;
   try {
@@ -183,20 +183,30 @@ function beside(selection: Selection, range: Range, side: "backward" | "forward"
   return selection.toString();
 }
 
+/** The selection inside an editable element: the live one, else the one saved, else its end. */
+function rangeIn(target: HTMLElement, selection: Selection, saved?: Range | null): Range {
+  const inside = (r: Range | null | undefined): r is Range => !!r && target.contains(r.commonAncestorContainer);
+  const live = selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
+  if (inside(live)) return live;
+  if (inside(saved)) return saved.cloneRange();
+  const range = target.ownerDocument.createRange();
+  range.selectNodeContents(target);
+  range.collapse(false);
+  return range;
+}
+
+/** Put the focus and the caret back into `target`, which loses them when the user clicks elsewhere. */
+function focusIn(target: HTMLElement, range: Range, selection: Selection): void {
+  target.focus({ preventScroll: true });
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
 function insertIntoEditable(target: HTMLElement, text: string, saved?: Range | null): InsertedText | null {
   const doc = target.ownerDocument;
   const selection = doc.getSelection();
   if (!selection) return null;
-  const inside = (r: Range | null | undefined): r is Range => !!r && target.contains(r.commonAncestorContainer);
-  const live = selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
-  let range: Range;
-  if (inside(live)) range = live;
-  else if (inside(saved)) range = saved.cloneRange();
-  else {
-    range = doc.createRange();
-    range.selectNodeContents(target);
-    range.collapse(false);
-  }
+  const range = rangeIn(target, selection, saved);
   const before = plainSpaces(textBefore(target, range));
   const after = plainSpaces(textAfter(target, range));
   target.focus({ preventScroll: true });
@@ -233,8 +243,7 @@ function insertIntoEditable(target: HTMLElement, text: string, saved?: Range | n
     target.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: next ? "insertText" : "deleteContentBackward", data: next || null }));
   };
 
-  selection.removeAllRanges();
-  selection.addRange(range);
+  focusIn(target, range, selection);
   type(current);
   const stretch = follow(() => plainSpaces(target.textContent ?? ""), before, before.length, current, after, (onEdit) => {
     // editors that do their own typing fire no input event
@@ -287,6 +296,54 @@ function insertIntoEditable(target: HTMLElement, text: string, saved?: Range | n
 export function insertText(target: TextTarget, text: string, options: InsertOptions = {}): InsertedText | null {
   if (!text) return null;
   return isField(target) ? insertIntoField(target, text) : insertIntoEditable(target, text, options.range);
+}
+
+/**
+ * Press Enter in `target` (Shift+Enter with `newLine`): send the message, submit the search, start
+ * a paragraph — whatever the key does there. A page that handles the key itself gets it as a key
+ * press; otherwise what the browser would do is done here, because it does nothing for a key press
+ * that a script made. False when there is nothing to do: a new line in a one-line field.
+ */
+export function pressEnter(target: TextTarget, options: InsertOptions & { newLine?: boolean } = {}): boolean {
+  const { newLine = false, range } = options;
+  if (newLine && target instanceof HTMLInputElement) return false;
+  const selection = target.ownerDocument.getSelection();
+  if (isField(target)) target.focus({ preventScroll: true });
+  else if (selection) focusIn(target, rangeIn(target, selection, range), selection);
+  // keyCode is what older pages look at
+  const init = { key: "Enter", code: "Enter", keyCode: 13, which: 13, shiftKey: newLine, bubbles: true, cancelable: true, composed: true };
+  const press = (type: string) => target.dispatchEvent(new KeyboardEvent(type, init));
+  if (press("keydown") && press("keypress")) {
+    if (target instanceof HTMLTextAreaElement) typeIntoField(target, target.selectionStart, target.selectionEnd, "\n");
+    else if (target instanceof HTMLInputElement) submitFrom(target);
+    else exec(target, newLine ? "insertLineBreak" : "insertParagraph");
+  }
+  press("keyup");
+  return true;
+}
+
+/** What Enter in a one-line field does: press the form's submit button, or submit without one. */
+function submitFrom(input: HTMLInputElement): void {
+  const button = [...(input.form?.elements ?? [])].find((e) => (e instanceof HTMLButtonElement || e instanceof HTMLInputElement) && e.type === "submit");
+  if (button) (button as HTMLElement).click();
+  else input.form?.requestSubmit();
+}
+
+/** Delete the selection, or the word before the caret. False when there is nothing before it. */
+export function deleteWord(target: TextTarget, options: InsertOptions = {}): boolean {
+  if (isField(target)) {
+    const end = target.selectionEnd ?? target.value.length;
+    let start = target.selectionStart ?? end;
+    if (start === end) start -= /\S*\s*$/.exec(target.value.slice(0, end))![0].length;
+    if (start === end) return false;
+    typeIntoField(target, start, end, "");
+    return true;
+  }
+  const selection = target.ownerDocument.getSelection();
+  if (!selection) return false;
+  focusIn(target, rangeIn(target, selection, options.range), selection);
+  if (selection.isCollapsed) selection.modify("extend", "backward", "word");
+  return !selection.isCollapsed && target.contains(selection.anchorNode) && exec(target, "delete");
 }
 
 /**
