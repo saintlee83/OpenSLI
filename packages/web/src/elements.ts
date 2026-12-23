@@ -276,7 +276,9 @@ export class SliInputElement extends HTMLElement {
       this.overlay?.clear();
       this.caret?.stop();
       this.caret = null;
-      if (this.state !== "error") this.setState("idle");
+      // an error stays on show, now with the controls of a camera that is off
+      if (this.state === "error") this.setState("error", this.els.status.textContent ?? "");
+      else this.setState("idle");
       this.dispatchEvent(new CustomEvent("end"));
     });
     await recognition.start();
@@ -417,7 +419,8 @@ export class SliInputElement extends HTMLElement {
 
   private setState(state: InputState, message?: string): void {
     this.state = state;
-    const on = state !== "idle" && state !== "error";
+    // one failed reading does not end a continuous session: the camera is still on
+    const on = state === "error" ? this.listening : state !== "idle";
     this.els.dot.dataset.state = state;
     this.els.status.textContent = message ?? STATUS[state];
     this.els.button.textContent = on ? "Stop" : "Start signing";
