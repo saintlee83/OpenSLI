@@ -121,6 +121,9 @@ async function main(): Promise<void> {
     const target = await ask<Target | null>({ type: "opensli:target" }).catch(() => null);
     targetLine.classList.toggle("ready", !!target);
     for (const key of keys) key.disabled = !target;
+    // helps write the sentence; the field's label only, not the page: a title can say whose mail is open
+    if (target) signIn.setAttribute("context", `a field labelled "${target.label}"`);
+    else signIn.removeAttribute("context");
     const where = target?.frame ? ` in a frame from ${target.frame}` : "";
     targetLine.textContent = target ? `Typing into “${target.label}”${where}${target.title ? ` — ${target.title}` : ""}` : "Click a text field on the page, then sign.";
   }

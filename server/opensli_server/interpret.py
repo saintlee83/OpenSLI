@@ -103,6 +103,8 @@ class Interpreter:
             raise InterpretationUnavailable("could not reach the language model") from e
         if response.stop_reason == "refusal":
             raise InterpretationUnavailable("the language model declined this input")
+        if response.stop_reason == "max_tokens":
+            raise InterpretationUnavailable("the language model's answer was cut off (llm.max_tokens)")
         text = "".join(b.text for b in response.content if b.type == "text").strip()
         if not text:
             raise InterpretationUnavailable("the language model returned no text")

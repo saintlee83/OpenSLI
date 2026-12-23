@@ -33,6 +33,8 @@ export interface RemoteRecognizeOptions extends RemoteOptions {
   mode?: RecognizeMode;
   /** ask the server to also turn the glosses into a sentence (needs an LLM on the server) */
   interpret?: boolean;
+  /** where the text is going ("a search box on a transit site"), to help write that sentence; asked for at each reading */
+  context?: () => string | undefined;
   /** how many candidates to return per token */
   topK?: number;
 }
@@ -128,6 +130,7 @@ export class RemoteRecognizer implements RecognitionEngine {
             language: session.language,
             mode: this.options.mode ?? "continuous",
             interpret: this.options.interpret ?? false,
+            context: this.options.interpret ? this.options.context?.() : undefined,
             top_k: this.options.topK ?? 5,
             capture,
           }),

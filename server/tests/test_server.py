@@ -254,6 +254,24 @@ def test_a_language_model_that_takes_too_long_is_given_up_on(monkeypatch):
         asyncio.run(interpret.Interpreter(LLMConfig()).interpret([{"gloss": "go"}], "ase"))
 
 
+def test_half_a_sentence_is_not_typed(monkeypatch):
+    import asyncio
+    import sys
+    from types import SimpleNamespace
+
+    from opensli_server import interpret
+    from opensli_server.config import LLMConfig
+
+    async def cut(**_):
+        return SimpleNamespace(stop_reason="max_tokens", content=[SimpleNamespace(type="text", text="I am going to the")])
+
+    client = SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(create=cut)))
+    errors = {n: type(n, (Exception,), {}) for n in ("AuthenticationError", "RateLimitError", "APIStatusError", "APIConnectionError")}
+    monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(AsyncAnthropic=lambda: client, **errors))
+    with pytest.raises(InterpretationUnavailable, match="cut off"):
+        asyncio.run(interpret.Interpreter(LLMConfig()).interpret([{"gloss": "go"}], "ase"))
+
+
 def test_a_busy_engine_refuses_more_than_it_will_queue():
     import asyncio
     import threading
