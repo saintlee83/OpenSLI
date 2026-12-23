@@ -165,11 +165,7 @@ export class SliInputElement extends HTMLElement {
       alts: q(".alts"),
       undo: q(".undo"),
     };
-    this.els.button.addEventListener("click", () => {
-      if (!this.listening) void this.start();
-      else if (this.recognition!.watching) this.stop();
-      else this.recognition!.abort(); // already stopped: do not wait for the last reading any longer
-    });
+    this.els.button.addEventListener("click", () => this.toggle());
     this.els.undo.addEventListener("click", () => this.undo());
     this.setState("idle");
   }
@@ -292,6 +288,13 @@ export class SliInputElement extends HTMLElement {
   /** Stop listening; an utterance in progress is still read and delivered. */
   stop(): void {
     this.recognition?.stop();
+  }
+
+  /** What the button does: start, stop, or — stopped already — give up on the last reading. */
+  toggle(): void {
+    if (!this.listening) void this.start();
+    else if (this.recognition!.watching) this.stop();
+    else this.recognition!.abort();
   }
 
   private onResult(result: SignRecognitionResult): void {

@@ -1,4 +1,4 @@
-import { insertText, isTextTarget, rememberCaret, type InsertedText, type TextTarget } from "@opensli/web/insert";
+import { deleteWord, insertText, isTextTarget, pressEnter, rememberCaret, type InsertedText, type TextTarget } from "@opensli/web/insert";
 import type { FieldCommand, FieldFocused, FieldResult, TabPressed } from "./messages.js";
 
 /**
@@ -136,6 +136,10 @@ chrome.runtime.onMessage.addListener((command: FieldCommand, _sender, respond: (
     respond(last ? { ok: true } : { ok: false, reason: "That field did not take the text." });
   } else if (command.type === "opensli:replace") {
     respond(last?.replace(command.text) ? { ok: true } : { ok: false, reason: "The field has changed there — correct it by hand." });
+  } else if (command.type === "opensli:key") {
+    const range = caret?.range();
+    const ok = command.key === "delete-word" ? deleteWord(target, { range }) : pressEnter(target, { range, newLine: command.key === "new-line" });
+    respond(ok ? { ok } : { ok, reason: command.key === "delete-word" ? "There is no word before the caret." : "That field has only one line." });
   } else if (command.type === "opensli:undo") {
     const ok = last?.undo() ?? false;
     if (ok) last = null;
