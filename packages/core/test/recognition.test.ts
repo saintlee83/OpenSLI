@@ -4,9 +4,12 @@ import {
   Endpointer,
   FingerspellRecognizer,
   FingerspellSynthesizer,
+  RemoteRecognizer,
   SignRecognition,
   SignSynthesis,
   SignUtterance,
+  fetchServerInfo,
+  interpretGlosses,
   packFrame,
   type FrameSource,
   type RecognitionEngine,
@@ -293,6 +296,37 @@ describe("SignSynthesis", () => {
     expect(log).toEqual(["start:HI YOU", "word:HI", "word:YOU", "end:HI YOU", "start:OK", "word:OK", "end:OK"]);
     expect(rendered.length).toBeGreaterThan(60);
     expect(synthesis.speaking).toBe(false);
+  });
+});
+
+describe("a server that does not answer", () => {
+  const silent: typeof fetch = (_url, init) => new Promise((_, reject) => init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason)));
+
+  it("is given up on, and the utterance after it is still delivered", async () => {
+    let calls = 0;
+    const second = { language: "ase", tokens: [{ gloss: "SECOND", kind: "sign", confidence: 1 }], text: "SECOND" };
+    const engine = new RemoteRecognizer(["ase"], {
+      timeoutMs: 20,
+      fetch: (url, init) => (calls++ === 0 ? silent(url, init) : Promise.resolve(Response.json(second))),
+    });
+    const source = new ScriptSource(script([["rest", 600], ["sign", 1200], ["rest", 2500], ["sign", 1000], ["rest", 2500]]));
+    const rec = new SignRecognition({ source, engine, lang: "ase", continuous: true });
+    const log: string[] = [];
+    rec.on("error", (e) => log.push(e.name));
+    rec.on("result", (r) => log.push(r.transcript.text));
+    await rec.start();
+    source.play();
+    await new Promise((r) => setTimeout(r, 60));
+    expect(log).toEqual(["TimeoutError", "SECOND"]);
+  });
+
+  it("is told apart from one that cannot be reached and from a request its caller cancelled", async () => {
+    await expect(fetchServerInfo({ fetch: silent, timeoutMs: 5 })).rejects.toMatchObject({ name: "TimeoutError" });
+    await expect(fetchServerInfo({ fetch: () => Promise.reject(new TypeError("Failed to fetch")) })).rejects.toMatchObject({ name: "NetworkError" });
+    const cancel = new AbortController();
+    const asked = interpretGlosses([], "ase", { fetch: silent, signal: cancel.signal });
+    cancel.abort();
+    await expect(asked).rejects.toMatchObject({ name: "AbortError" });
   });
 });
 

@@ -165,7 +165,11 @@ export class SliInputElement extends HTMLElement {
       alts: q(".alts"),
       undo: q(".undo"),
     };
-    this.els.button.addEventListener("click", () => (this.listening ? this.stop() : void this.start()));
+    this.els.button.addEventListener("click", () => {
+      if (!this.listening) void this.start();
+      else if (this.recognition!.watching) this.stop();
+      else this.recognition!.abort(); // already stopped: do not wait for the last reading any longer
+    });
     this.els.undo.addEventListener("click", () => this.undo());
     this.setState("idle");
   }

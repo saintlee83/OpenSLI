@@ -22,6 +22,8 @@ export interface RemoteOptions {
   baseUrl?: string;
   fetch?: typeof fetch;
   headers?: Record<string, string>;
+  /** give up on a request after this long, in ms (default 30000) */
+  timeoutMs?: number;
 }
 
 /** How a server should read an utterance: one sign, or a sequence of them. */
@@ -55,11 +57,28 @@ export function packFrame(frame: SignFrame): SignFrame {
   return out;
 }
 
+const named = (name: string, message: string) => Object.assign(new Error(message), { name });
+
+/** Rejects with a `TimeoutError` when the server takes too long and a `NetworkError` when it cannot be reached. */
 async function call<T>(o: RemoteOptions, path: string, init?: RequestInit): Promise<T> {
+  const timeoutMs = o.timeoutMs ?? 30_000;
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+  try {
+    return await exchange<T>(o, path, { ...init, signal });
+  } catch (e) {
+    if (init?.signal?.aborted) throw e;
+    if (timeout.aborted) throw named("TimeoutError", `The OpenSLI server did not answer within ${timeoutMs / 1000} s.`);
+    if (e instanceof TypeError) throw named("NetworkError", "Could not reach the OpenSLI server."); // how fetch says so
+    throw e;
+  }
+}
+
+async function exchange<T>(o: RemoteOptions, path: string, init: RequestInit): Promise<T> {
   const f = o.fetch ?? fetch;
   const res = await f((o.baseUrl ?? "").replace(/\/$/, "") + path, {
     ...init,
-    headers: { ...(init?.body ? { "content-type": "application/json" } : {}), ...o.headers, ...init?.headers },
+    headers: { ...(init.body ? { "content-type": "application/json" } : {}), ...o.headers, ...init.headers },
   });
   if (!res.ok) {
     let detail = res.statusText;
