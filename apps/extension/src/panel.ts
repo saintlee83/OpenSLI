@@ -1,6 +1,6 @@
 import { fetchServerInfo, type ServerInfo, type SignRecognitionResult, type Transcript } from "@opensli/core";
 import { defineElements } from "@opensli/web";
-import { DEFAULT_SETTINGS, type FieldCommand, type FieldResult, type PanelRequest, type Pending, type Settings, type SignThis, type Target, type ToggleSigning } from "./messages.js";
+import { DEFAULT_SETTINGS, TASK_MS, type FieldCommand, type FieldResult, type PanelRequest, type PanelTask, type Settings, type SignThis, type Target } from "./messages.js";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -187,13 +187,13 @@ async function main(): Promise<void> {
 
   // --- what the service worker asks for: "Sign this", and the keyboard shortcut ---
   const { id: windowId } = await chrome.windows.getCurrent();
-  /** what was asked for before the settings and the server's engines are in place, the latest of each kind; null once they are */
-  let waiting: Map<string, SignThis | ToggleSigning> | null = new Map();
-  function obey(message: SignThis | ToggleSigning): void {
-    if (message?.type !== "opensli:sign" && !(message?.type === "opensli:toggle" && message.windowId === windowId)) return;
+  /** what was asked for before the settings and the server's engines are in place, by when; null once they are */
+  let waiting: Map<number, PanelTask> | null = new Map();
+  function obey(task: PanelTask): void {
+    if (task?.type !== "opensli:sign" && !(task?.type === "opensli:toggle" && task.windowId === windowId)) return;
     void chrome.storage.session.remove("pending");
-    if (waiting) waiting.set(message.type, message);
-    else if (message.type === "opensli:sign") sign(message);
+    if (waiting) waiting.set(task.at, task);
+    else if (task.type === "opensli:sign") sign(task);
     else signIn.toggle();
   }
   chrome.runtime.onMessage.addListener(obey);
@@ -201,12 +201,14 @@ async function main(): Promise<void> {
   $("shortcut").hidden = !shortcut;
   $("shortcut").textContent = `${shortcut} starts and stops signing from any page.`;
 
-  // an old request must not turn the camera on; how old it is shows now, not after waiting for the server
-  const pending = (await chrome.storage.session.get("pending")).pending as Pending | undefined;
-  if (pending && Date.now() - pending.at < 10_000) obey(pending.message);
+  // how old they are shows now, not after waiting for the server
+  const pending = ((await chrome.storage.session.get("pending")).pending as PanelTask[] | undefined) ?? [];
+  for (const task of pending) if (Date.now() - task.at < TASK_MS) obey(task);
   await connect();
   await showTarget();
-  const asked = waiting.values();
+  const asked = [...waiting.values()];
   waiting = null;
-  for (const message of asked) obey(message);
+  for (const task of asked) if (task.type === "opensli:sign") obey(task);
+  // pressed twice is started and stopped again: the camera then stays off
+  if (asked.filter((task) => task.type === "opensli:toggle").length % 2) signIn.toggle();
 }
