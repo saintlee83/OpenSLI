@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 400" role="img" aria-label="OpenSLI, with a hand fingerspelling its name">
+<rect width="1280" height="400" rx="28" fill="#0b1120"/>
+<svg x="96" y="140" width="120" height="120" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="OpenSLI: an open hand whose index finger is a text cursor">
+  <rect width="64" height="64" rx="15" fill="#2456e6"/>
+  <g transform="translate(-.75 -1.9)" fill="none" stroke-linecap="round">
+    <path d="M9.5 40V42C9.5 51 16 57 25.5 57C30 57 34.75 55.1 39.85 51.97L47 43L46 39.9Q43 41.8 39 40Z" fill="#fff"/>
+    <path d="M13 28V42M22.5 19V42M32 15V42M38 49L52.5 40" stroke="#fff" stroke-width="7"/>
+    <path d="M44 13.2V32.2M40.2 13.2H47.8M40.2 32.2H47.8" stroke="#ffc233" stroke-width="4.8"/>
+  </g>
+</svg>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(252 148) scale(1.45)" stroke-width="9"><g transform="translate(0)"><path d="M29 4.5C14 4.5 4.5 15 4.5 30S14 55.5 29 55.5S53.5 45 53.5 30S44 4.5 29 4.5Z" stroke="#2b3a5c"/><path d="M29 4.5C14 4.5 4.5 15 4.5 30S14 55.5 29 55.5S53.5 45 53.5 30S44 4.5 29 4.5Z" stroke="#fff"></path></g>
+<g transform="translate(71)"><path d="M4.5 19.5V74M4.5 37.5A18 18 0 1 1 40.5 37.5A18 18 0 1 1 4.5 37.5Z" stroke="#2b3a5c"/><path d="M4.5 19.5V74M4.5 37.5A18 18 0 1 1 40.5 37.5A18 18 0 1 1 4.5 37.5Z" stroke="#fff"></path></g>
+<g transform="translate(128)"><path d="M5 37.5H40.5A18 18 0 1 0 36 49.4" stroke="#2b3a5c"/><path d="M5 37.5H40.5A18 18 0 1 0 36 49.4" stroke="#fff"></path></g>
+<g transform="translate(184)"><path d="M4.5 19.5V55.5M4.5 36C4.5 26 11 19.5 20 19.5S35.5 26 35.5 36V55.5" stroke="#2b3a5c"/><path d="M4.5 19.5V55.5M4.5 36C4.5 26 11 19.5 20 19.5S35.5 26 35.5 36V55.5" stroke="#fff"></path></g>
+<g transform="translate(237)"><path d="M38 13C35 7.5 29 4.5 21.5 4.5C12 4.5 5.5 9.5 5.5 17C5.5 35 39.5 24.5 39.5 42.5C39.5 50.5 32 55.5 22 55.5C13.5 55.5 7 52 4 46" stroke="#2b3a5c"/><path d="M38 13C35 7.5 29 4.5 21.5 4.5C12 4.5 5.5 9.5 5.5 17C5.5 35 39.5 24.5 39.5 42.5C39.5 50.5 32 55.5 22 55.5C13.5 55.5 7 52 4 46" stroke="#fff"></path></g>
+<g transform="translate(294)"><path d="M4.5 4.5V55.5H34" stroke="#2b3a5c"/><path d="M4.5 4.5V55.5H34" stroke="#fff"></path></g>
+<g transform="translate(344)"><path d="M14 4.5V55.5M4.5 4.5H23.5M4.5 55.5H23.5" stroke="#2b3a5c"/><path d="M14 4.5V55.5M4.5 4.5H23.5M4.5 55.5H23.5" stroke="#ffc233"></path></g></g>
+<path d="M974 269L1031 140L1000 134L968 140L938 154Z" fill="#1d3f9e" stroke="#1d3f9e" stroke-width="26"></path>
+<path d="M974 269L1018 242L1062 200L1072 157L1048 136" stroke="#4f8bff" stroke-width="20"></path>
+<path d="M1031 140L1037 109L1044 139L1043 162" stroke="#4f8bff" stroke-width="20"></path>
+<path d="M1000 134L1011 118L1019 155L1018 179" stroke="#4f8bff" stroke-width="20"></path>
+<path d="M968 140L978 124L986 157L984 178" stroke="#4f8bff" stroke-width="20"></path>
+<path d="M938 154L940 113L941 85L943 62" stroke="#4f8bff" stroke-width="20"></path>
+<path d="M974 269h0M1018 242h0M1062 200h0M1072 157h0M1048 136h0M1031 140h0M1037 109h0M1044 139h0M1043 162h0M1000 134h0M1011 118h0M1019 155h0M1018 179h0M968 140h0M978 124h0M986 157h0M984 178h0M938 154h0M940 113h0M941 85h0M943 62h0" stroke="#dbe7ff" stroke-width="9"></path>
+</g>
+</svg>
