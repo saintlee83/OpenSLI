@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="OpenSLI: an open hand whose index finger is a text cursor">
+  <rect width="64" height="64" rx="15" fill="#2456e6"/>
+  <g transform="translate(-.75 -1.9)" fill="none" stroke-linecap="round">
+    <path d="M9.5 40V42C9.5 51 16 57 25.5 57C30 57 34.75 55.1 39.85 51.97L47 43L46 39.9Q43 41.8 39 40Z" fill="#fff"/>
+    <path d="M13 28V42M22.5 19V42M32 15V42M38 49L52.5 40" stroke="#fff" stroke-width="7"/>
+    <path d="M44 13.2V32.2M40.2 13.2H47.8M40.2 32.2H47.8" stroke="#ffc233" stroke-width="4.8"/>
+  </g>
+</svg>
